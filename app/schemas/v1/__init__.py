@@ -1,7 +1,12 @@
 """AgentShield API contract v1 schema exports."""
 
 from app.schemas.v1.actions import ActionRequest
-from app.schemas.v1.approvals import ApprovalDecision, ApprovalRequest, ApprovalStatus
+from app.schemas.v1.approvals import (
+    ApprovalDecision,
+    ApprovalRequest,
+    ApprovalResponse,
+    ApprovalStatus,
+)
 from app.schemas.v1.common import (
     API_VERSION_V1,
     MAX_EXPIRES_IN_SECONDS,
@@ -29,6 +34,7 @@ __all__ = [
     "AgentIdentity",
     "ApprovalDecision",
     "ApprovalRequest",
+    "ApprovalResponse",
     "ApprovalStatus",
     "BaseContractModel",
     "ContractConstraints",
