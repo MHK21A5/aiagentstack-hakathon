@@ -1,8 +1,8 @@
 {
   "id": "act_01J9X7K2M4",
   "tool": "kubectl.scale",
-  "normalizedArgs": { "namespace": "demo", "deployment": "web", "replicas": 3 },
-  "riskText": "Scaling demo/web from 2 to 3 replicas increases cluster CPU & memory reservation within contract bounds (1-3).",
+  "normalizedArgs": { "namespace": "demo", "deployment": "demo-app", "replicas": 3 },
+  "riskText": "Scaling demo/demo-app from 2 to 3 replicas increases cluster CPU & memory reservation within contract bounds (1-3).",
   "deadline": "2026-12-11T21:50:00.000Z",
   "action_digest": "sha256:9f4c2e1b8a7d0c3f5e6a1b2c3d4e5f60718293a4b5c6d7e8",
   "version": 2,
