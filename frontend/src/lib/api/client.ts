@@ -61,6 +61,14 @@ const realTransport = {
     return data
   },
 
+  async startRun(objective: string): Promise<ContractInfo> {
+    const { data } = await requestJson<ContractInfo>('/runs', {
+      method: 'POST',
+      body: JSON.stringify({ objective }),
+    })
+    return data
+  },
+
   async getApprovals(): Promise<ApprovalAction[]> {
     const { data } = await requestJson<ApprovalAction[]>('/approvals')
     return data

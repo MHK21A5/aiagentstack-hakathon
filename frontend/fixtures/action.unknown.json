@@ -1,0 +1,12 @@
+{
+  "id": "act_01J9X7D499",
+  "tool": "unknown.legacy_op",
+  "normalizedArgs": {},
+  "riskText": "Unrecognized action state returned by backend.",
+  "deadline": "2026-12-11T21:50:00.000Z",
+  "action_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "version": 1,
+  "state": "UNKNOWN",
+  "decision": "REVIEW",
+  "reasonCode": "UNRECOGNIZED_STATE"
+}

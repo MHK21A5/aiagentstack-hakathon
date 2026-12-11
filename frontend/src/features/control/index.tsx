@@ -2,8 +2,11 @@ import { useEffect, useState } from 'react'
 import {
   Activity,
   AlertOctagon,
+  AlertTriangle,
   Clock,
+  HelpCircle,
   PauseCircle,
+  Play,
   PlayCircle,
   ShieldAlert,
   ShieldCheck,
@@ -14,6 +17,7 @@ import { toast } from 'sonner'
 import {
   useContractQuery,
   useRevokeContractMutation,
+  useStartRunMutation,
   type ContractStatus,
   type RunState,
 } from '@/lib/api'
@@ -37,9 +41,12 @@ import {
   Card,
   CardContent,
   CardDescription,
+  CardFooter,
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 
 function formatCountdown(expiresAt: string, nowMs: number): string {
@@ -84,8 +91,14 @@ function ContractStatusBadge({ status }: { status: ContractStatus }) {
       className:
         'border-zinc-500/40 bg-zinc-500/15 text-zinc-700 dark:text-zinc-300',
     },
+    UNKNOWN: {
+      label: 'UNKNOWN',
+      icon: HelpCircle,
+      className:
+        'border-zinc-500/40 bg-zinc-500/15 text-zinc-700 dark:text-zinc-300',
+    },
   }
-  const cfg = map[status] ?? map.EXPIRED
+  const cfg = map[status] ?? map.UNKNOWN
   const Icon = cfg.icon
   return (
     <Badge
@@ -128,8 +141,14 @@ function RunStateBadge({ state }: { state: RunState }) {
       className:
         'border-red-500/40 bg-red-500/15 text-red-800 dark:text-red-300',
     },
+    UNKNOWN: {
+      label: 'UNKNOWN',
+      icon: HelpCircle,
+      className:
+        'border-zinc-500/40 bg-zinc-500/15 text-zinc-700 dark:text-zinc-300',
+    },
   }
-  const cfg = map[state] ?? map.STOPPED
+  const cfg = map[state] ?? map.UNKNOWN
   const Icon = cfg.icon
   return (
     <Badge
@@ -144,15 +163,35 @@ function RunStateBadge({ state }: { state: RunState }) {
 }
 
 export function ControlPage() {
-  const { data: contract, isLoading, isError, error, refetch } = useContractQuery()
+  const {
+    data: contract,
+    isLoading,
+    isError,
+    error,
+    isStale,
+    isFetching,
+    refetch,
+  } = useContractQuery()
   const revokeMutation = useRevokeContractMutation()
+  const startRunMutation = useStartRunMutation()
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [objective, setObjective] = useState('')
 
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000)
     return () => window.clearInterval(id)
   }, [])
+
+  const isExpired =
+    contract?.status === 'EXPIRED' ||
+    (contract?.expiresAt
+      ? new Date(contract.expiresAt).getTime() <= nowMs
+      : false)
+  const isRevoked = contract?.status === 'REVOKED'
+  const isUnknown = contract?.status === 'UNKNOWN'
+  const isActiveContract = contract?.status === 'ACTIVE' && !isExpired
+  const showStale = !isLoading && !isError && isStale && !isFetching
 
   const handleRevoke = () => {
     revokeMutation.mutate(undefined, {
@@ -168,8 +207,33 @@ export function ControlPage() {
     })
   }
 
-  const isRevokedOrStopped =
-    contract?.status === 'REVOKED' || contract?.runState === 'STOPPED'
+  const handleStartRun = (e: React.FormEvent) => {
+    e.preventDefault()
+    const trimmed = objective.trim()
+    if (!isActiveContract || !trimmed || startRunMutation.isPending) return
+    startRunMutation.mutate(trimmed, {
+      onSuccess: () => {
+        setObjective('')
+        toast.info('Run started under active contract.')
+      },
+      onError: (err) => {
+        toast.error(
+          err instanceof Error ? err.message : 'Failed to start run'
+        )
+      },
+    })
+  }
+
+  const canStop =
+    !isLoading &&
+    !!contract &&
+    !isRevoked &&
+    !isExpired &&
+    contract.runState !== 'STOPPED' &&
+    !revokeMutation.isPending
+
+  const canStartRun =
+    isActiveContract && objective.trim().length > 0 && !startRunMutation.isPending
 
   return (
     <>
@@ -185,43 +249,59 @@ export function ControlPage() {
             </p>
           </div>
 
-          <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-            <AlertDialogTrigger asChild>
-              <Button
-                variant='destructive'
-                size='lg'
-                disabled={
-                  isLoading || isRevokedOrStopped || revokeMutation.isPending
-                }
-                className='gap-2 font-semibold'
+          <div className='flex items-center gap-2'>
+            {showStale && (
+              <Badge
+                variant='outline'
+                className='gap-1.5 border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300'
               >
-                <AlertOctagon className='size-4' aria-hidden='true' />
-                {isRevokedOrStopped ? 'Contract Revoked' : 'STOP / Revoke'}
-              </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Revoke Execution Contract?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  Stopping the contract will block all new actions immediately.{' '}
-                  <strong>In-flight work may still complete.</strong> This action
-                  cannot be undone.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel disabled={revokeMutation.isPending}>
-                  Cancel
-                </AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={handleRevoke}
-                  disabled={revokeMutation.isPending}
-                  className='bg-destructive text-destructive-foreground hover:bg-destructive/90'
+                <AlertTriangle className='size-3.5' aria-hidden='true' />
+                Stale data
+              </Badge>
+            )}
+
+            <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+              <AlertDialogTrigger asChild>
+                <Button
+                  variant='destructive'
+                  size='lg'
+                  disabled={!canStop}
+                  className='gap-2 font-semibold'
                 >
-                  {revokeMutation.isPending ? 'Revoking...' : 'Confirm STOP / Revoke'}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+                  <AlertOctagon className='size-4' aria-hidden='true' />
+                  {isRevoked
+                    ? 'Contract Revoked'
+                    : isExpired
+                      ? 'Contract Expired'
+                      : 'STOP / Revoke'}
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Revoke Execution Contract?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    Stopping the contract will block all new actions immediately.{' '}
+                    <strong>In-flight work may still complete.</strong> This action
+                    cannot be undone.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel disabled={revokeMutation.isPending}>
+                    Cancel
+                  </AlertDialogCancel>
+                  <AlertDialogAction
+                    onClick={handleRevoke}
+                    disabled={revokeMutation.isPending}
+                    className='bg-destructive text-destructive-foreground hover:bg-destructive/90'
+                  >
+                    {revokeMutation.isPending
+                      ? 'Revoking...'
+                      : 'Confirm STOP / Revoke'}
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </div>
         </div>
 
         {isError && (
@@ -238,78 +318,163 @@ export function ControlPage() {
           </Alert>
         )}
 
-        <div className='grid gap-4 md:grid-cols-3'>
-          <Card>
-            <CardHeader>
-              <CardDescription>Contract Status</CardDescription>
-              <CardTitle className='text-lg'>
-                {isLoading ? (
-                  <Skeleton className='h-6 w-28' />
-                ) : contract ? (
-                  <ContractStatusBadge status={contract.status} />
-                ) : null}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className='text-xs text-muted-foreground'>
-              {contract ? (
-                <span>
-                  Contract ID: <code className='font-mono'>{contract.id}</code>
-                </span>
-              ) : (
-                <Skeleton className='h-4 w-40' />
-              )}
-            </CardContent>
-          </Card>
+        {isRevoked && (
+          <Alert variant='destructive' className='mb-6'>
+            <ShieldOff className='size-4' aria-hidden='true' />
+            <AlertTitle>Contract Revoked</AlertTitle>
+            <AlertDescription>
+              New actions and runs are blocked. In-flight work may still complete.
+            </AlertDescription>
+          </Alert>
+        )}
 
-          <Card>
-            <CardHeader>
-              <CardDescription>Expiry Countdown</CardDescription>
-              <CardTitle className='font-mono text-2xl tabular-nums'>
-                {isLoading ? (
-                  <Skeleton className='h-8 w-24' />
-                ) : contract?.status === 'REVOKED' ? (
-                  'Revoked'
-                ) : contract ? (
-                  formatCountdown(contract.expiresAt, nowMs)
-                ) : (
-                  '--:--'
-                )}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className='text-xs text-muted-foreground'>
-              {contract ? (
-                <span>
-                  Expires at{' '}
-                  {new Date(contract.expiresAt).toLocaleTimeString()}
-                </span>
-              ) : (
-                <Skeleton className='h-4 w-36' />
-              )}
-            </CardContent>
-          </Card>
+        {!isRevoked && isExpired && (
+          <Alert variant='destructive' className='mb-6'>
+            <ShieldAlert className='size-4' aria-hidden='true' />
+            <AlertTitle>Contract Expired</AlertTitle>
+            <AlertDescription>
+              The execution contract has expired. Starting new runs is disabled until a new contract is active.
+            </AlertDescription>
+          </Alert>
+        )}
 
+        {isUnknown && (
+          <Alert className='mb-6'>
+            <HelpCircle className='size-4' aria-hidden='true' />
+            <AlertTitle>Contract State Unknown</AlertTitle>
+            <AlertDescription>
+              Backend returned an UNKNOWN contract state. Starting new runs is disabled.
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {!isLoading && !isError && !contract ? (
           <Card>
-            <CardHeader>
-              <CardDescription>Run State</CardDescription>
-              <CardTitle className='text-lg'>
-                {isLoading ? (
-                  <Skeleton className='h-6 w-28' />
-                ) : contract ? (
-                  <RunStateBadge state={contract.runState} />
-                ) : null}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className='text-xs text-muted-foreground'>
-              {contract ? (
-                <span>
-                  Target: <code className='font-mono'>{contract.target}</code>
-                </span>
-              ) : (
-                <Skeleton className='h-4 w-32' />
-              )}
+            <CardContent className='flex flex-col items-center justify-center py-12 text-center'>
+              <ShieldAlert
+                className='mb-2 size-8 text-muted-foreground'
+                aria-hidden='true'
+              />
+              <p className='text-sm font-medium'>No active contract found</p>
+              <p className='text-xs text-muted-foreground'>
+                Create or confirm a contract on the Contract page before starting a run.
+              </p>
             </CardContent>
           </Card>
-        </div>
+        ) : (
+          <div className='space-y-6'>
+            <div className='grid gap-4 md:grid-cols-3'>
+              <Card>
+                <CardHeader>
+                  <CardDescription>Contract Status</CardDescription>
+                  <CardTitle className='text-lg'>
+                    {isLoading ? (
+                      <Skeleton className='h-6 w-28' />
+                    ) : contract ? (
+                      <ContractStatusBadge
+                        status={
+                          isExpired && contract.status === 'ACTIVE'
+                            ? 'EXPIRED'
+                            : contract.status
+                        }
+                      />
+                    ) : null}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className='text-xs text-muted-foreground'>
+                  {contract ? (
+                    <span>
+                      Contract ID: <code className='font-mono'>{contract.id}</code>
+                    </span>
+                  ) : (
+                    <Skeleton className='h-4 w-40' />
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardDescription>Expiry Countdown</CardDescription>
+                  <CardTitle className='font-mono text-2xl tabular-nums'>
+                    {isLoading ? (
+                      <Skeleton className='h-8 w-24' />
+                    ) : isRevoked ? (
+                      'Revoked'
+                    ) : contract ? (
+                      formatCountdown(contract.expiresAt, nowMs)
+                    ) : (
+                      '--:--'
+                    )}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className='text-xs text-muted-foreground'>
+                  {contract ? (
+                    <span>
+                      Expires at{' '}
+                      {new Date(contract.expiresAt).toLocaleTimeString()}
+                    </span>
+                  ) : (
+                    <Skeleton className='h-4 w-36' />
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardDescription>Run State</CardDescription>
+                  <CardTitle className='text-lg'>
+                    {isLoading ? (
+                      <Skeleton className='h-6 w-28' />
+                    ) : contract ? (
+                      <RunStateBadge state={contract.runState} />
+                    ) : null}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className='text-xs text-muted-foreground'>
+                  {contract ? (
+                    <span>
+                      Target: <code className='font-mono'>{contract.target}</code>
+                    </span>
+                  ) : (
+                    <Skeleton className='h-4 w-32' />
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+
+            <Card>
+              <form onSubmit={handleStartRun}>
+                <CardHeader>
+                  <CardTitle className='text-base'>Start Run</CardTitle>
+                  <CardDescription>
+                    Launch a bounded agent run under the current execution contract.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className='space-y-2'>
+                  <Label htmlFor='run-objective'>Objective</Label>
+                  <Input
+                    id='run-objective'
+                    value={objective}
+                    onChange={(e) => setObjective(e.target.value)}
+                    placeholder='e.g., Diagnose 502s on demo/web and restore healthy replicas'
+                    disabled={!isActiveContract || startRunMutation.isPending}
+                  />
+                  {!isLoading && !isActiveContract && (
+                    <p className='text-xs text-muted-foreground'>
+                      Start is disabled because there is no ACTIVE contract.
+                    </p>
+                  )}
+                </CardContent>
+                <CardFooter className='flex justify-end border-t pt-4'>
+                  <Button type='submit' disabled={!canStartRun} className='gap-1.5'>
+                    <Play className='size-3.5' aria-hidden='true' />
+                    {startRunMutation.isPending ? 'Starting...' : 'Start'}
+                  </Button>
+                </CardFooter>
+              </form>
+            </Card>
+          </div>
+        )}
       </Main>
     </>
   )

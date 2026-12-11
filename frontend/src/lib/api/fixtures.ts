@@ -46,6 +46,7 @@ let approvalsState: ApprovalAction[] = [
     version: 1,
     state: 'REVIEW',
     decision: 'REVIEW',
+    reasonCode: 'POLICY_REQUIRES_OPERATOR_APPROVAL',
   },
   {
     id: 'act_01J9X7M9P1',
@@ -62,6 +63,7 @@ let approvalsState: ApprovalAction[] = [
     version: 2,
     state: 'REVIEW',
     decision: 'REVIEW',
+    reasonCode: 'POLICY_REQUIRES_OPERATOR_APPROVAL',
   },
 ]
 
@@ -73,6 +75,7 @@ let auditState: AuditEntry[] = [
     decision: 'ALLOW',
     state: 'SUCCEEDED',
     actionId: 'act_01J9X7A100',
+    reasonCode: 'POLICY_ALLOW_READ_ONLY',
   },
   {
     id: 'aud_02',
@@ -81,6 +84,7 @@ let auditState: AuditEntry[] = [
     decision: 'ALLOW',
     state: 'EXECUTING',
     actionId: 'act_01J9X7B204',
+    reasonCode: 'POLICY_ALLOW_READ_ONLY',
   },
   {
     id: 'aud_03',
@@ -89,6 +93,7 @@ let auditState: AuditEntry[] = [
     decision: 'BLOCK',
     state: 'FAILED',
     actionId: 'act_01J9X7C318',
+    reasonCode: 'TOOL_NOT_IN_CONTRACT',
   },
   {
     id: 'aud_04',
@@ -105,6 +110,7 @@ let auditState: AuditEntry[] = [
     decision: 'REVIEW',
     state: 'UNKNOWN',
     actionId: 'act_01J9X7D499',
+    reasonCode: 'UNRECOGNIZED_STATE',
   },
 ]
 
@@ -132,6 +138,29 @@ export const fixtureTransport = {
       status: 'REVOKED',
       runState: 'STOPPED',
     }
+    return structuredClone(contractState)
+  },
+
+  async startRun(objective: string): Promise<ContractInfo> {
+    if (contractState.status !== 'ACTIVE') {
+      throw new Error(`Cannot start run: contract is ${contractState.status}`)
+    }
+    contractState = {
+      ...contractState,
+      runState: 'RUNNING',
+    }
+    auditState = [
+      {
+        id: `aud_${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        tool: 'run.start',
+        decision: 'ALLOW',
+        state: 'SUCCEEDED',
+        actionId: `run_${Date.now()}`,
+      },
+      ...auditState,
+    ]
+    void objective
     return structuredClone(contractState)
   },
 

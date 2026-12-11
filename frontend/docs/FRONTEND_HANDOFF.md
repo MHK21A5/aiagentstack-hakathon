@@ -11,6 +11,7 @@ cd frontend
 corepack pnpm install
 corepack pnpm dev     # Vite dev server (default http://localhost:5173)
 corepack pnpm build   # TypeScript check (tsc -b) + production bundle (vite build -> dist/)
+VITE_API_URL=http://localhost:8000 corepack pnpm contract:check  # Validate live endpoints against zod schemas
 ```
 
 ### Transport Switch (`VITE_API_URL`)
@@ -28,6 +29,7 @@ All `GET` queries poll every **`3000` ms** (`POLL_INTERVAL_MS = 3000`) via `@tan
 | `GET` | `/contract` | — | `ContractInfo` | Polled every 3s on `/control` and `/contract` |
 | `POST` | `/contract/confirm` | — | `ContractInfo` | Triggered by "Confirm" on `/contract` |
 | `POST` | `/contract/revoke` | — | `ContractInfo` | Triggered by "STOP / Revoke" confirm dialog on `/control` |
+| `POST` | `/runs` | `{ objective: string }` | `ContractInfo` | Triggered by "Start" on `/control` (requires `ACTIVE` contract) |
 | `GET` | `/approvals` | — | `ApprovalAction[]` | Polled every 3s on `/approvals` |
 | `POST` | `/actions/{id}/approve` | `{ action_digest: string, expected_version: number }` | `ApproveResponse` (`{ id, state, queued? }`) | HTTP `202` maps to `state: 'APPROVED'`, `queued: true` |
 | `POST` | `/actions/{id}/reject` | `{ action_digest: string, expected_version: number }` | `{ id: string, state: ActionState }` | Defaults `state` to `'FAILED'` if omitted |
@@ -58,6 +60,7 @@ export interface ApprovalAction {
   version: number
   state: ActionState
   decision: Decision
+  reasonCode?: string
 }
 
 export interface AuditEntry {
@@ -67,6 +70,7 @@ export interface AuditEntry {
   decision: Decision
   state: ActionState
   actionId: string
+  reasonCode?: string
 }
 ```
 
@@ -93,11 +97,13 @@ export interface AuditEntry {
 
 ## 5. Questions for B (Backend)
 
-1. Are the exact endpoint paths (`/contract`, `/contract/confirm`, `/contract/revoke`, `/approvals`, `/actions/{id}/approve`, `/actions/{id}/reject`, `/audit`) and HTTP methods final?
-2. Confirm JSON field casing: `ApproveRequest` uses `snake_case` (`action_digest`, `expected_version`), while `ContractInfo`, `ApprovalAction`, and `AuditEntry` use `camelCase` (`normalizedArgs`, `riskText`, `durationMinutes`, `runState`, `expiresAt`, `actionId`). Should any of these be `snake_case`?
-3. Does `POST /actions/{id}/reject` expect `{ action_digest, expected_version }` or a different payload?
-4. What HTTP status codes and error body format are returned on `action_digest` / `expected_version` conflicts (e.g., `409 Conflict`)?
-5. Does `GET /approvals` return only `REVIEW` items or also recently `APPROVED`/`FAILED` items?
+1. Are the exact endpoint paths (`/contract`, `/contract/confirm`, `/contract/revoke`, `/runs`, `/approvals`, `/actions/{id}/approve`, `/actions/{id}/reject`, `/audit`) and HTTP methods final?
+2. Confirm `POST /runs`: does it accept `{ objective: string }` and return `ContractInfo` (or a run object)? What status code does it return (`200` / `201` / `202`)?
+3. Confirm JSON field casing: `ApproveRequest` uses `snake_case` (`action_digest`, `expected_version`), while `ContractInfo`, `ApprovalAction`, and `AuditEntry` use `camelCase` (`normalizedArgs`, `riskText`, `durationMinutes`, `runState`, `expiresAt`, `actionId`, `reasonCode`). Should any of these be `snake_case`?
+4. Confirm the canonical list of `reasonCode` values in `src/lib/api/reason-codes.ts` (currently marked `TODO: confirm with Habib`).
+5. Does `POST /actions/{id}/reject` expect `{ action_digest, expected_version }` or a different payload?
+6. What HTTP status codes and error body format are returned on `action_digest` / `expected_version` conflicts (e.g., `409 Conflict`)?
+7. Does `GET /approvals` return only `REVIEW` items or also recently `APPROVED`/`FAILED` items?
 
 ---
 

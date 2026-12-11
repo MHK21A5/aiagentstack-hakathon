@@ -8,9 +8,9 @@ export type ActionState =
 
 export type Decision = 'ALLOW' | 'REVIEW' | 'BLOCK'
 
-export type ContractStatus = 'ACTIVE' | 'PENDING' | 'REVOKED' | 'EXPIRED'
+export type ContractStatus = 'ACTIVE' | 'PENDING' | 'REVOKED' | 'EXPIRED' | 'UNKNOWN'
 
-export type RunState = 'RUNNING' | 'PAUSED' | 'STOPPED' | 'REVOKING'
+export type RunState = 'RUNNING' | 'PAUSED' | 'STOPPED' | 'REVOKING' | 'UNKNOWN'
 
 export type TransportMode = 'fixture' | 'real'
 
@@ -40,6 +40,7 @@ export interface ApprovalAction {
   version: number
   state: ActionState
   decision: Decision
+  reasonCode?: string
 }
 
 export interface AuditEntry {
@@ -49,6 +50,7 @@ export interface AuditEntry {
   decision: Decision
   state: ActionState
   actionId: string
+  reasonCode?: string
 }
 
 export interface ApproveRequest {
@@ -60,4 +62,8 @@ export interface ApproveResponse {
   id: string
   state: ActionState
   queued?: boolean
+}
+
+export interface StartRunRequest {
+  objective: string
 }

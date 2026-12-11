@@ -1,5 +1,16 @@
-import { AlertTriangle, RefreshCw, ScrollText } from 'lucide-react'
-import { POLL_INTERVAL_MS, useAuditQuery } from '@/lib/api'
+import {
+  AlertTriangle,
+  RefreshCw,
+  ScrollText,
+  ShieldAlert,
+  ShieldOff,
+} from 'lucide-react'
+import {
+  POLL_INTERVAL_MS,
+  formatReasonCode,
+  useAuditQuery,
+  useContractQuery,
+} from '@/lib/api'
 import { AgentShieldHeader } from '@/components/agentshield-header'
 import { Main } from '@/components/layout/main'
 import { StatusBadge } from '@/components/status-badge'
@@ -34,8 +45,15 @@ export function AuditPage() {
     dataUpdatedAt,
     refetch,
   } = useAuditQuery()
+  const { data: contract } = useContractQuery()
 
   const showStale = !isLoading && !isError && isStale && !isFetching
+  const isRevoked = contract?.status === 'REVOKED'
+  const isExpired =
+    contract?.status === 'EXPIRED' ||
+    (contract?.expiresAt
+      ? new Date(contract.expiresAt).getTime() <= Date.now()
+      : false)
 
   return (
     <>
@@ -89,6 +107,26 @@ export function AuditPage() {
           </Alert>
         )}
 
+        {isRevoked && (
+          <Alert variant='destructive' className='mb-6'>
+            <ShieldOff className='size-4' aria-hidden='true' />
+            <AlertTitle>Contract Revoked</AlertTitle>
+            <AlertDescription>
+              Audit log remains read-only after contract revocation.
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {!isRevoked && isExpired && (
+          <Alert variant='destructive' className='mb-6'>
+            <ShieldAlert className='size-4' aria-hidden='true' />
+            <AlertTitle>Contract Expired</AlertTitle>
+            <AlertDescription>
+              The active contract has expired; historical audit events remain visible below.
+            </AlertDescription>
+          </Alert>
+        )}
+
         <Card>
           <CardHeader>
             <CardTitle className='flex items-center gap-2 text-base'>
@@ -110,6 +148,7 @@ export function AuditPage() {
                   <TableHead>Tool</TableHead>
                   <TableHead>Decision</TableHead>
                   <TableHead>State</TableHead>
+                  <TableHead>Reason</TableHead>
                   <TableHead>Action ID</TableHead>
                 </TableRow>
               </TableHeader>
@@ -130,6 +169,9 @@ export function AuditPage() {
                         <Skeleton className='h-5 w-24' />
                       </TableCell>
                       <TableCell>
+                        <Skeleton className='h-4 w-36' />
+                      </TableCell>
+                      <TableCell>
                         <Skeleton className='h-4 w-28' />
                       </TableCell>
                     </TableRow>
@@ -137,7 +179,7 @@ export function AuditPage() {
                 ) : !entries || entries.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={5}
+                      colSpan={6}
                       className='h-24 text-center text-sm text-muted-foreground'
                     >
                       No audit events recorded yet.
@@ -157,6 +199,9 @@ export function AuditPage() {
                       </TableCell>
                       <TableCell>
                         <StatusBadge status={entry.state} />
+                      </TableCell>
+                      <TableCell className='text-xs text-muted-foreground'>
+                        {formatReasonCode(entry.reasonCode)}
                       </TableCell>
                       <TableCell className='font-mono text-xs text-muted-foreground'>
                         {entry.actionId}

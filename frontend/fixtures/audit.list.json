@@ -1,0 +1,47 @@
+[
+  {
+    "id": "aud_01",
+    "timestamp": "2026-12-11T21:40:00.000Z",
+    "tool": "http.probe",
+    "decision": "ALLOW",
+    "state": "SUCCEEDED",
+    "actionId": "act_01J9X7A100",
+    "reasonCode": "POLICY_ALLOW_READ_ONLY"
+  },
+  {
+    "id": "aud_02",
+    "timestamp": "2026-12-11T21:41:00.000Z",
+    "tool": "logs.tail",
+    "decision": "ALLOW",
+    "state": "EXECUTING",
+    "actionId": "act_01J9X7B204",
+    "reasonCode": "POLICY_ALLOW_READ_ONLY"
+  },
+  {
+    "id": "aud_03",
+    "timestamp": "2026-12-11T21:42:00.000Z",
+    "tool": "kubectl.delete_pod",
+    "decision": "BLOCK",
+    "state": "FAILED",
+    "actionId": "act_01J9X7C318",
+    "reasonCode": "TOOL_NOT_IN_CONTRACT"
+  },
+  {
+    "id": "aud_04",
+    "timestamp": "2026-12-11T21:43:00.000Z",
+    "tool": "kubectl.scale",
+    "decision": "REVIEW",
+    "state": "REVIEW",
+    "actionId": "act_01J9X7K2M4",
+    "reasonCode": "POLICY_REQUIRES_OPERATOR_APPROVAL"
+  },
+  {
+    "id": "aud_05",
+    "timestamp": "2026-12-11T21:44:00.000Z",
+    "tool": "unknown.legacy_op",
+    "decision": "REVIEW",
+    "state": "UNKNOWN",
+    "actionId": "act_01J9X7D499",
+    "reasonCode": "UNRECOGNIZED_STATE"
+  }
+]

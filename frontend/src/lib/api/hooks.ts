@@ -13,6 +13,7 @@ export function useContractQuery() {
     queryKey: apiKeys.contract,
     queryFn: () => apiClient.getContract(),
     refetchInterval: POLL_INTERVAL_MS,
+    staleTime: POLL_INTERVAL_MS * 2,
   })
 }
 
@@ -38,11 +39,24 @@ export function useRevokeContractMutation() {
   })
 }
 
+export function useStartRunMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (objective: string) => apiClient.startRun(objective),
+    onSuccess: (data) => {
+      queryClient.setQueryData(apiKeys.contract, data)
+      queryClient.invalidateQueries({ queryKey: apiKeys.contract })
+      queryClient.invalidateQueries({ queryKey: apiKeys.audit })
+    },
+  })
+}
+
 export function useApprovalsQuery() {
   return useQuery({
     queryKey: apiKeys.approvals,
     queryFn: () => apiClient.getApprovals(),
     refetchInterval: POLL_INTERVAL_MS,
+    staleTime: POLL_INTERVAL_MS * 2,
   })
 }
 
