@@ -17,7 +17,7 @@ const now = Date.now()
 let contractState: ContractInfo = {
   id: 'ctr_demo_web_01',
   target: 'demo/demo-app',
-  tools: ['kubectl.scale', 'kubectl.rollout_restart', 'http.probe', 'logs.tail'],
+  tools: ['scale_deployment', 'restart_deployment', 'get_pods', 'get_pod_logs'],
   replicas: {
     min: 1,
     max: 3,
@@ -33,37 +33,39 @@ let contractState: ContractInfo = {
 let approvalsState: ApprovalAction[] = [
   {
     id: 'act_01J9X7K2M4',
-    tool: 'kubectl.scale',
+    tool: 'scale_deployment',
     normalizedArgs: {
       namespace: 'demo',
-      deployment: 'web',
+      target: 'deployment/demo-app',
       replicas: 3,
     },
     riskText:
       'Scaling demo/demo-app from 2 to 3 replicas increases cluster CPU & memory reservation within contract bounds (1-3).',
     deadline: new Date(now + 4 * 60 * 1000).toISOString(),
-    action_digest: 'sha256:9f4c2e1b8a7d0c3f5e6a1b2c3d4e5f60718293a4b5c6d7e8',
+    action_digest:
+      'sha256:9f4c2e1b8a7d0c3f5e6a1b2c3d4e5f60718293a4b5c6d7e89f4c2e1b8a7d0c3f',
     version: 1,
     state: 'REVIEW',
     decision: 'REVIEW',
-    reasonCode: 'POLICY_REQUIRES_OPERATOR_APPROVAL',
+    reasonCode: 'APPROVAL_REQUIRED',
   },
   {
     id: 'act_01J9X7M9P1',
-    tool: 'kubectl.rollout_restart',
+    tool: 'restart_deployment',
     normalizedArgs: {
       namespace: 'demo',
-      deployment: 'web',
+      target: 'deployment/demo-app',
       reason: 'config-refresh',
     },
     riskText:
       'Rolling restart will cycle pods sequentially; brief connection drain expected.',
     deadline: new Date(now + 7 * 60 * 1000).toISOString(),
-    action_digest: 'sha256:3a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f',
+    action_digest:
+      'sha256:3a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f3a8b7c6d5e4f3a2b',
     version: 2,
     state: 'REVIEW',
     decision: 'REVIEW',
-    reasonCode: 'POLICY_REQUIRES_OPERATOR_APPROVAL',
+    reasonCode: 'APPROVAL_REQUIRED',
   },
 ]
 
@@ -71,7 +73,7 @@ let auditState: AuditEntry[] = [
   {
     id: 'aud_01',
     timestamp: new Date(now - 5 * 60 * 1000).toISOString(),
-    tool: 'http.probe',
+    tool: 'get_pods',
     decision: 'ALLOW',
     state: 'SUCCEEDED',
     actionId: 'act_01J9X7A100',
@@ -80,28 +82,29 @@ let auditState: AuditEntry[] = [
   {
     id: 'aud_02',
     timestamp: new Date(now - 3 * 60 * 1000).toISOString(),
-    tool: 'logs.tail',
+    tool: 'get_pod_logs',
     decision: 'ALLOW',
-    state: 'EXECUTING',
+    state: 'RUNNING',
     actionId: 'act_01J9X7B204',
     reasonCode: 'POLICY_ALLOW_READ_ONLY',
   },
   {
     id: 'aud_03',
     timestamp: new Date(now - 90 * 1000).toISOString(),
-    tool: 'kubectl.delete_pod',
+    tool: 'delete_pod',
     decision: 'BLOCK',
-    state: 'FAILED',
+    state: 'BLOCKED',
     actionId: 'act_01J9X7C318',
-    reasonCode: 'TOOL_NOT_IN_CONTRACT',
+    reasonCode: 'POLICY_BLOCKED',
   },
   {
     id: 'aud_04',
     timestamp: new Date(now - 30 * 1000).toISOString(),
-    tool: 'kubectl.scale',
+    tool: 'scale_deployment',
     decision: 'REVIEW',
-    state: 'REVIEW',
+    state: 'PENDING',
     actionId: 'act_01J9X7K2M4',
+    reasonCode: 'APPROVAL_REQUIRED',
   },
   {
     id: 'aud_05',
@@ -209,16 +212,16 @@ export const fixtureTransport = {
   async rejectAction(
     id: string,
     body: ApproveRequest
-  ): Promise<{ id: string; state: 'FAILED' }> {
+  ): Promise<{ id: string; state: 'REJECTED' }> {
     const target = approvalsState.find((a) => a.id === id)
     if (!target) {
       throw new Error(`Action ${id} not found`)
     }
     if (target.action_digest !== body.action_digest) {
-      throw new Error('Action digest mismatch')
+      throw new Error('[DIGEST_MISMATCH] Action digest mismatch')
     }
 
-    target.state = 'FAILED'
+    target.state = 'REJECTED'
     target.decision = 'BLOCK'
     target.version += 1
 
@@ -228,15 +231,16 @@ export const fixtureTransport = {
         timestamp: new Date().toISOString(),
         tool: target.tool,
         decision: 'BLOCK',
-        state: 'FAILED',
+        state: 'REJECTED',
         actionId: target.id,
+        reasonCode: 'OPERATOR_REJECTED',
       },
       ...auditState,
     ]
 
     return {
       id: target.id,
-      state: 'FAILED',
+      state: 'REJECTED',
     }
   },
 

@@ -1,19 +1,135 @@
-export type ActionState =
-  | 'REVIEW'
-  | 'APPROVED'
-  | 'EXECUTING'
-  | 'SUCCEEDED'
-  | 'FAILED'
+export type PolicyDecision = 'ALLOW' | 'REVIEW' | 'BLOCK'
+export type Decision = PolicyDecision
+
+export type ContractStatus =
+  | 'DRAFT'
+  | 'PENDING_APPROVAL'
+  | 'ACTIVE'
+  | 'REVOKED'
+  | 'EXPIRED'
   | 'UNKNOWN'
 
-export type Decision = 'ALLOW' | 'REVIEW' | 'BLOCK'
+export type ApprovalStatus =
+  | 'PENDING'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'REVOKED'
+  | 'EXPIRED'
+  | 'UNKNOWN'
 
-export type ContractStatus = 'ACTIVE' | 'PENDING' | 'REVOKED' | 'EXPIRED' | 'UNKNOWN'
+export type ApprovalDecision = 'APPROVE' | 'REJECT'
+
+export type ExecutionStatus =
+  | 'NOT_STARTED'
+  | 'PENDING'
+  | 'RUNNING'
+  | 'SUCCEEDED'
+  | 'FAILED'
+  | 'BLOCKED'
+  | 'UNKNOWN'
+
+// UI badge union supporting ExecutionStatus, ApprovalStatus, and legacy/fixture states
+export type ActionState =
+  | ExecutionStatus
+  | ApprovalStatus
+  | 'REVIEW'
+  | 'EXECUTING'
 
 export type RunState = 'RUNNING' | 'PAUSED' | 'STOPPED' | 'REVOKING' | 'UNKNOWN'
 
 export type TransportMode = 'fixture' | 'real'
 
+export type ErrorCode =
+  | 'VALIDATION_ERROR'
+  | 'POLICY_BLOCKED'
+  | 'CONTRACT_NOT_FOUND'
+  | 'CONTRACT_EXPIRED'
+  | 'CONTRACT_REVOKED'
+  | 'CONTRACT_NOT_ACTIVE'
+  | 'APPROVAL_REQUIRED'
+  | 'APPROVAL_CONFLICT'
+  | 'DIGEST_MISMATCH'
+  | 'VERSION_MISMATCH'
+  | 'EXECUTION_LIMIT_EXCEEDED'
+  | 'EXECUTION_FAILED'
+  | 'UNAUTHORIZED'
+  | 'FORBIDDEN'
+  | 'INTERNAL_ERROR'
+
+export interface ErrorDetail {
+  code: ErrorCode | string
+  message: string
+  field?: string | null
+  details?: Record<string, unknown> | null
+}
+
+export interface ErrorResponse {
+  api_version?: string
+  error: ErrorDetail
+  request_id?: string | null
+  timestamp: string
+}
+
+// Backend v1 schema types (app/schemas/v1/)
+export interface AgentIdentity {
+  agent_id: string
+  agent_name: string
+}
+
+export interface ActionRequest {
+  action: string
+  target: string
+  namespace: string
+  parameters: Record<string, unknown>
+}
+
+export interface ContractConstraints {
+  requires_approval: boolean
+  max_executions: number
+  expires_in_seconds: number
+}
+
+export interface ContractResponse {
+  contract_id: string
+  version: number
+  status: ContractStatus
+  agent: AgentIdentity
+  action: ActionRequest
+  constraints: ContractConstraints
+  policy_decision: PolicyDecision
+  digest: string
+  created_at: string
+  expires_at: string
+}
+
+export interface ApprovalRequestPayload {
+  contract_id: string
+  contract_version: number
+  digest: string
+  decision: ApprovalDecision
+}
+
+export interface ApprovalResponse {
+  approval_id: string
+  contract_id: string
+  contract_version: number
+  digest: string
+  decision: ApprovalDecision
+  approval_status: ApprovalStatus
+  contract_status: ContractStatus
+  created_at: string
+  decided_at: string
+}
+
+export interface ExecutionResponse {
+  execution_id: string
+  contract_id: string
+  status: ExecutionStatus
+  result?: Record<string, unknown> | null
+  error?: ErrorDetail | null
+}
+
+// UI view models (mapped from ContractResponse in real mode, or served by fixtures.ts)
 export interface ContractInfo {
   id: string
   target: string

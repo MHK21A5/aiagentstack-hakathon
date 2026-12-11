@@ -73,8 +73,14 @@ function ContractStatusBadge({ status }: { status: ContractStatus }) {
       className:
         'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300',
     },
-    PENDING: {
-      label: 'PENDING',
+    DRAFT: {
+      label: 'DRAFT',
+      icon: Clock,
+      className:
+        'border-zinc-500/40 bg-zinc-500/15 text-zinc-700 dark:text-zinc-300',
+    },
+    PENDING_APPROVAL: {
+      label: 'PENDING_APPROVAL',
       icon: Clock,
       className:
         'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300',

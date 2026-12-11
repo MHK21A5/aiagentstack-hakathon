@@ -5,7 +5,9 @@ import {
   Clock,
   HelpCircle,
   Loader2,
+  ShieldAlert,
   ShieldCheck,
+  ShieldOff,
   XCircle,
   type LucideIcon,
 } from 'lucide-react'
@@ -23,6 +25,18 @@ interface StatusStyle {
 }
 
 const STATUS_MAP: Record<StatusBadgeValue, StatusStyle> = {
+  NOT_STARTED: {
+    label: 'NOT_STARTED',
+    icon: Clock,
+    className:
+      'border-zinc-500/40 bg-zinc-500/15 text-zinc-700 dark:text-zinc-300',
+  },
+  PENDING: {
+    label: 'PENDING',
+    icon: Clock,
+    className:
+      'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300',
+  },
   REVIEW: {
     label: 'REVIEW',
     icon: Clock,
@@ -34,6 +48,31 @@ const STATUS_MAP: Record<StatusBadgeValue, StatusStyle> = {
     icon: Check,
     className:
       'border-sky-500/40 bg-sky-500/15 text-sky-800 dark:text-sky-300',
+  },
+  REJECTED: {
+    label: 'REJECTED',
+    icon: XCircle,
+    className:
+      'border-red-500/40 bg-red-500/15 text-red-800 dark:text-red-300',
+  },
+  REVOKED: {
+    label: 'REVOKED',
+    icon: ShieldOff,
+    className:
+      'border-red-500/40 bg-red-500/15 text-red-800 dark:text-red-300',
+  },
+  EXPIRED: {
+    label: 'EXPIRED',
+    icon: ShieldAlert,
+    className:
+      'border-zinc-500/40 bg-zinc-500/15 text-zinc-700 dark:text-zinc-300',
+  },
+  RUNNING: {
+    label: 'RUNNING',
+    icon: Loader2,
+    className:
+      'border-indigo-500/40 bg-indigo-500/15 text-indigo-800 dark:text-indigo-300',
+    spin: true,
   },
   EXECUTING: {
     label: 'EXECUTING',
@@ -51,6 +90,12 @@ const STATUS_MAP: Record<StatusBadgeValue, StatusStyle> = {
   FAILED: {
     label: 'FAILED',
     icon: XCircle,
+    className:
+      'border-red-500/40 bg-red-500/15 text-red-800 dark:text-red-300',
+  },
+  BLOCKED: {
+    label: 'BLOCKED',
+    icon: Ban,
     className:
       'border-red-500/40 bg-red-500/15 text-red-800 dark:text-red-300',
   },
