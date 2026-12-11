@@ -1,0 +1,12 @@
+{
+  "id": "act_01J9X7C318",
+  "tool": "kubectl.delete_pod",
+  "normalizedArgs": { "namespace": "demo", "pod": "web-0" },
+  "riskText": "Pod deletion is outside allowed contract tools.",
+  "deadline": "2026-12-11T21:50:00.000Z",
+  "action_digest": "sha256:aaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999",
+  "version": 1,
+  "state": "FAILED",
+  "decision": "BLOCK",
+  "reasonCode": "TOOL_NOT_IN_CONTRACT"
+}

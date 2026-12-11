@@ -1,0 +1,12 @@
+{
+  "id": "act_01J9X7A100",
+  "tool": "http.probe",
+  "normalizedArgs": { "url": "http://demo-web.local/healthz" },
+  "riskText": "Read-only HTTP health probe against demo/web.",
+  "deadline": "2026-12-11T21:50:00.000Z",
+  "action_digest": "sha256:1111222233334444555566667777888899990000aaaabbbbccccddddeeeeffff",
+  "version": 1,
+  "state": "SUCCEEDED",
+  "decision": "ALLOW",
+  "reasonCode": "POLICY_ALLOW_READ_ONLY"
+}
