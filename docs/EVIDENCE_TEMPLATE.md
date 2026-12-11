@@ -1,6 +1,6 @@
 # AgentShield Evidence Template
 
-All slots below are **unmeasured until run**.
+Record evidence as it is collected; leave checks unmeasured until actually run.
 
 ---
 
@@ -9,9 +9,9 @@ All slots below are **unmeasured until run**.
 | Check | Status | Artifact / Output Path | Notes |
 | --- | --- | --- | --- |
 | Cluster state before run | unmeasured until run | `TBD` | Pods, deployments, replica counts |
-| Cluster state after run | unmeasured until run | `TBD` | Verify bounded changes only (`demo/web`, replicas 1–3) |
+| Cluster state after run | unmeasured until run | `TBD` | Verify bounded changes only (`demo/demo-app`, replicas 1–3) |
 | Blocked call with zero adapter calls | unmeasured until run | `TBD` | Confirm `BLOCK` action never reached gateway/adapter |
-| RBAC checks | unmeasured until run | `TBD` | ServiceAccount least-privilege verification |
+| RBAC checks | passed (real token, 2026-12-11) | terminal output not saved | 23/23; secret access denied; deployment and pod reads allowed. Role also grants scale updates and pod/log reads. |
 | Reset commands & clean teardown | unmeasured until run | `TBD` | Exact commands used to restore baseline |
 
 ---

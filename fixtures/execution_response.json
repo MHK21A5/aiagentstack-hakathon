@@ -1,0 +1,12 @@
+{
+  "execution_id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "contract_id": "550e8400-e29b-41d4-a716-446655440000",
+  "status": "SUCCEEDED",
+  "result": {
+    "namespace": "prod-checkout",
+    "target": "deployment/checkout-api",
+    "previous_replicas": 2,
+    "current_replicas": 3
+  },
+  "error": null
+}

@@ -1,0 +1,21 @@
+{
+  "agent": {
+    "agent_id": "agent-k8s-remediator-01",
+    "agent_name": "Kubernetes Remediation Agent"
+  },
+  "requested_by": "sre-oncall@agentshield.local",
+  "action": {
+    "action": "scale_deployment",
+    "target": "deployment/checkout-api",
+    "namespace": "prod-checkout",
+    "parameters": {
+      "replicas": 3,
+      "reason": "cpu_saturation_mitigation"
+    }
+  },
+  "constraints": {
+    "requires_approval": true,
+    "max_executions": 1,
+    "expires_in_seconds": 900
+  }
+}

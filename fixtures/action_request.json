@@ -1,0 +1,9 @@
+{
+  "action": "scale_deployment",
+  "target": "deployment/checkout-api",
+  "namespace": "prod-checkout",
+  "parameters": {
+    "replicas": 3,
+    "reason": "cpu_saturation_mitigation"
+  }
+}

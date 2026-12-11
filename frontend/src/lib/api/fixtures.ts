@@ -16,7 +16,7 @@ const now = Date.now()
 
 let contractState: ContractInfo = {
   id: 'ctr_demo_web_01',
-  target: 'demo/web',
+  target: 'demo/demo-app',
   tools: ['kubectl.scale', 'kubectl.rollout_restart', 'http.probe', 'logs.tail'],
   replicas: {
     min: 1,
@@ -40,7 +40,7 @@ let approvalsState: ApprovalAction[] = [
       replicas: 3,
     },
     riskText:
-      'Scaling demo/web from 2 to 3 replicas increases cluster CPU & memory reservation within contract bounds (1-3).',
+      'Scaling demo/demo-app from 2 to 3 replicas increases cluster CPU & memory reservation within contract bounds (1-3).',
     deadline: new Date(now + 4 * 60 * 1000).toISOString(),
     action_digest: 'sha256:9f4c2e1b8a7d0c3f5e6a1b2c3d4e5f60718293a4b5c6d7e8',
     version: 1,
