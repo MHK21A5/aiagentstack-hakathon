@@ -1,8 +1,10 @@
 # Gateway first step and backend handoff
 
-Implemented: a transport-independent, read-only execution boundary for
-`get_deployment(namespace="demo", name="demo-app")`. All other tools are blocked.
-This is a proposal for Developer B to review, not an existing backend API.
+The approval-aware `Gateway` remains a transport-independent boundary for
+`get_deployment(namespace="demo", name="demo-app")`; a separate local MCP
+surface now exposes only `get_deployment` and `read_logs` for the same fixed
+demo target. The approval-aware boundary is a proposal for Developer B to
+review, not an existing backend API.
 
 ## Trust and lifecycle interface
 
@@ -19,7 +21,8 @@ by trusted orchestration and must identify a persisted proposed action.
   revocation, active run, contract/version, policy/version, tool permission and
   exact normalized arguments. It must compare the action to the persisted
   proposal and atomically claim it. Return literal `True` only for a newly claimed
-  action; duplicates and mismatches are denied. This applies even to ALLOW reads.
+  action; duplicates and mismatches are denied. This applies even to ALLOW reads
+  handled by this approval-aware `Gateway`.
 - The backend must enforce one active run per contract, unique action claims and
   server-side expiry. Gateway prechecks alone cannot close the race between a
   read of authority and execution. Revocation before the claim must deny it.
@@ -28,12 +31,18 @@ by trusted orchestration and must identify a persisted proposed action.
   without automatic redispatch. Successful results also need backend audit
   persistence. These persistence mechanisms are not implemented here.
 
-No production provider, authentication, HTTP routes, SQLite tables, approval
-lifecycle, MCP transport or Kubernetes adapter is implemented in this step.
+No production provider, backend authentication, HTTP routes, SQLite tables,
+approval lifecycle, or backend claim endpoint is implemented. Both MCP tools
+route through `Gateway.execute`, which revalidates `current()` and calls
+`claim(action)` before reaching the Kubernetes reader. Production startup
+requires an injected authority provider and trusted action-ID factory. The
+explicit `AGENTSHIELD_DEV_AUTHORITY=1` mode uses an in-memory development
+provider and is not production authorization or audit.
 The mocks in `tests/` are synthetic fixtures, never a deployment option. Replay
-tests verify that the gateway respects a refused claim; they do not prove atomic
-backend behavior. Contract fields are a narrow read-only proposal, not a final
-schema for scaling and restart. Coordinate that schema before integration.
+tests verify that the approval-aware gateway respects a refused claim; they do
+not prove atomic backend behavior. Contract fields are a narrow read-only
+proposal, not a final schema for scaling and restart. Coordinate that schema
+before integration.
 
 ## Inspection and local evidence (11 December 2026)
 
@@ -70,16 +79,36 @@ Official references consulted before implementation:
 
 The strict-validation tests caught `Literal[True]` accepting integer 1. The
 boundary now uses a strict boolean plus an explicit confirmation check.
-MCP and Kubernetes dependencies are deliberately deferred until their adapters
-are implemented and verified; no SDK method compatibility is claimed yet.
+The MCP SDK and Kubernetes client are pinned in `requirements-dev.txt`.
+
+## Local read-only MCP tools
+
+`gateway/mcp_server.py` exposes `get_deployment` and `read_logs`. Each MCP
+handler calls only `Gateway.execute`; the gateway validates strict Pydantic
+arguments, fetches and revalidates authority, claims the action, dispatches to
+the Kubernetes reader, and redacts log lines before returning them. The server
+uses streamable HTTP on `127.0.0.1:8000/mcp`; no write tools are registered.
+`read_logs` selects pods only by `app=demo-app` and requests at most 65,536 bytes.
+
+The adapter loads credentials only from `GATEWAY_KUBECONFIG`; it never falls
+back to the default kubeconfig. In PowerShell, from the repository root:
+
+```powershell
+$env:GATEWAY_KUBECONFIG = (Resolve-Path .\infra\gateway.kubeconfig).Path
+$env:AGENTSHIELD_DEV_AUTHORITY = "1"
+.\.venv\Scripts\python.exe -m gateway.mcp_server
+```
+
+The server refuses startup without an injected provider unless
+`AGENTSHIELD_DEV_AUTHORITY=1`. Keep that flag limited to local development and
+keep the kubeconfig out of Git. The live test is skipped unless
+`GATEWAY_KUBECONFIG` is set; it injects a test authority provider and does not
+verify the missing production backend claim service.
 
 ## Next narrow step
 
-The demo namespace, deployment `demo-app`, service account, and real-token RBAC
-checks are in place. Add a Kubernetes reader and a single `get_deployment` MCP
-tool for namespace `demo` and deployment `demo-app`, with no write operations.
-Do not dispatch it through a stub claim provider: backend authorization must
-implement the authenticated `current()` and atomic `claim(action)` interface
-above first. The current backend branch contains schemas and health routes but
-not the contract or claim endpoints needed for live dispatch. Keep credentials
-outside the repository and model context.
+Run the optional live test against Minikube with the service-account kubeconfig,
+then integrate backend authorization and audit before treating any MCP read as
+a contract-approved action. The current backend branch contains schemas and
+health routes but not the contract or claim endpoints needed for that flow.
+Keep credentials outside the repository and model context.
