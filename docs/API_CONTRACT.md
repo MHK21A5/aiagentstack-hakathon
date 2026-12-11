@@ -117,6 +117,22 @@ Human reviewer decision bound to the exact contract ID, contract version, and di
 | `digest` | `DigestStr` (`str`) | Yes | Exact `sha256:<64-hex>` digest reviewed by the approver. |
 | `decision` | `ApprovalDecision` | Yes | `APPROVE` or `REJECT`. |
 
+### 3.6.1 `ApprovalResponse` (`app/schemas/v1/approvals.py`)
+
+Authoritative server-persisted approval decision record.
+
+| Field | Type | Required | Constraints / Notes |
+| --- | --- | --- | --- |
+| `approval_id` | `UUID` | Yes | Server-generated approval UUID. |
+| `contract_id` | `UUID` | Yes | Reviewed contract UUID. |
+| `contract_version` | `StrictPositiveInt` (`int`) | Yes | Exact contract version bound to this decision. |
+| `digest` | `DigestStr` (`str`) | Yes | Exact `sha256:<64-hex>` digest bound to this decision. |
+| `decision` | `ApprovalDecision` | Yes | `APPROVE` or `REJECT`. |
+| `approval_status` | `ApprovalStatus` | Yes | `APPROVED` or `REJECTED`. |
+| `contract_status` | `ContractStatus` | Yes | Resulting contract status (`ACTIVE` or `REVOKED`). |
+| `created_at` | `AwareDatetime` | Yes | Timezone-aware UTC creation timestamp. |
+| `decided_at` | `AwareDatetime` | Yes | Timezone-aware UTC decision timestamp. |
+
 ### 3.7 `ExecutionResponse` (`app/schemas/v1/executions.py`)
 
 Status and outcome of a single execution attempt authorized by a contract.
@@ -349,6 +365,34 @@ AgentShield intentionally separates **three independent state machines**:
 > - `UNKNOWN` (for example, network timeout before Kubernetes confirmed the operation).
 >
 > Callers and UI components must always inspect `ExecutionResponse.status` rather than assuming `ApprovalStatus.APPROVED` implies `ExecutionStatus.SUCCEEDED`.
+
+### 7.1 Approval Endpoint (`POST /api/v1/approvals`)
+
+Submits a human `APPROVE` or `REJECT` decision for a `PENDING_APPROVAL` contract.
+
+- **Request**: `ApprovalRequest`
+- **Success Response (`201 Created`)**: `ApprovalResponse`
+  - `APPROVE` transitions `contract.status` to `ACTIVE` and records `approval_status = APPROVED`.
+  - `REJECT` transitions `contract.status` to `REVOKED` and records `approval_status = REJECTED`.
+- **Error Responses** (`ErrorResponse` envelope):
+  - `404 Not Found` (`CONTRACT_NOT_FOUND`): Contract UUID does not exist.
+  - `409 Conflict` (`APPROVAL_CONFLICT`, `CONTRACT_REVOKED`, `CONTRACT_EXPIRED`, `VERSION_MISMATCH`, `DIGEST_MISMATCH`): Contract is not `PENDING_APPROVAL`, already has a decision, has expired, or `contract_version` / `digest` does not match.
+  - `422 Unprocessable Entity`: Invalid decision, malformed UUID/digest, or unexpected fields.
+
+Example `201 Created` response:
+```json
+{
+  "approval_id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+  "contract_id": "550e8400-e29b-41d4-a716-446655440000",
+  "contract_version": 1,
+  "digest": "sha256:4f3c2b1a0e9d8c7b6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b",
+  "decision": "APPROVE",
+  "approval_status": "APPROVED",
+  "contract_status": "ACTIVE",
+  "created_at": "2026-12-11T20:02:00Z",
+  "decided_at": "2026-12-11T20:02:00Z"
+}
+```
 
 ---
 

@@ -1,0 +1,114 @@
+"""Deterministic policy evaluation service for AgentShield contracts.
+
+This module is intentionally decoupled from FastAPI routes and persistence.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+
+from app.schemas.v1.actions import ActionRequest
+from app.schemas.v1.common import PolicyDecision
+from app.schemas.v1.contracts import ContractConstraints, ContractStatus
+
+# Initial deterministic allowlist of Kubernetes MCP action identifiers.
+# Any action outside this set receives PolicyDecision.BLOCK.
+DEFAULT_ALLOWED_ACTIONS: frozenset[str] = frozenset(
+    {
+        "get_pods",
+        "list_pods",
+        "get_deployments",
+        "describe_pod",
+        "get_pod_logs",
+        "scale_deployment",
+        "restart_deployment",
+    }
+)
+
+
+@dataclass(frozen=True)
+class PolicyEvaluationResult:
+    """Outcome of evaluating an action and its constraints against policy rules."""
+
+    decision: PolicyDecision
+    initial_status: ContractStatus
+    reason: str
+
+
+def map_decision_to_contract_status(decision: PolicyDecision) -> ContractStatus:
+    """Map a policy decision to the initial ContractStatus.
+
+    Security invariant:
+    - BLOCK never produces ACTIVE or PENDING_APPROVAL.
+    - REVIEW produces PENDING_APPROVAL.
+    - ALLOW produces ACTIVE.
+    """
+    if decision == PolicyDecision.BLOCK:
+        return ContractStatus.REVOKED
+    if decision == PolicyDecision.REVIEW:
+        return ContractStatus.PENDING_APPROVAL
+    return ContractStatus.ACTIVE
+
+
+class PolicyEvaluator:
+    """Deterministic allowlist-based policy evaluator."""
+
+    def __init__(self, allowed_actions: Iterable[str] | None = None) -> None:
+        self._allowed_actions: frozenset[str] = (
+            frozenset(allowed_actions)
+            if allowed_actions is not None
+            else DEFAULT_ALLOWED_ACTIONS
+        )
+
+    @property
+    def allowed_actions(self) -> frozenset[str]:
+        """Return the immutable set of currently allowlisted action names."""
+        return self._allowed_actions
+
+    def evaluate(
+        self,
+        action: ActionRequest,
+        constraints: ContractConstraints,
+    ) -> PolicyEvaluationResult:
+        """Evaluate an ActionRequest and ContractConstraints deterministically.
+
+        Rules:
+        1. Non-allowlisted action -> BLOCK (status: REVOKED).
+        2. Allowlisted action with requires_approval=True -> REVIEW (status: PENDING_APPROVAL).
+        3. Allowlisted action with requires_approval=False -> ALLOW (status: ACTIVE).
+        """
+        if action.action not in self._allowed_actions:
+            decision = PolicyDecision.BLOCK
+            return PolicyEvaluationResult(
+                decision=decision,
+                initial_status=map_decision_to_contract_status(decision),
+                reason=f"Action '{action.action}' is not in the policy allowlist.",
+            )
+
+        if constraints.requires_approval:
+            decision = PolicyDecision.REVIEW
+            return PolicyEvaluationResult(
+                decision=decision,
+                initial_status=map_decision_to_contract_status(decision),
+                reason=f"Action '{action.action}' requires human approval.",
+            )
+
+        decision = PolicyDecision.ALLOW
+        return PolicyEvaluationResult(
+            decision=decision,
+            initial_status=map_decision_to_contract_status(decision),
+            reason=f"Action '{action.action}' is allowlisted and approval is not required.",
+        )
+
+
+def evaluate_policy(
+    action: ActionRequest,
+    constraints: ContractConstraints,
+    allowed_actions: Iterable[str] | None = None,
+) -> PolicyEvaluationResult:
+    """Evaluate policy rules using the deterministic PolicyEvaluator."""
+    return PolicyEvaluator(allowed_actions=allowed_actions).evaluate(
+        action=action,
+        constraints=constraints,
+    )
