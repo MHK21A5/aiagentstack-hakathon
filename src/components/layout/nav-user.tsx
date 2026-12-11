@@ -1,0 +1,34 @@
+import { Shield } from 'lucide-react'
+import {
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+} from '@/components/ui/sidebar'
+
+type NavUserProps = {
+  user: {
+    name: string
+    email: string
+    avatar: string
+  }
+}
+
+export function NavUser({ user }: NavUserProps) {
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <SidebarMenuButton size='lg' className='cursor-default hover:bg-transparent active:bg-transparent'>
+          <div className='flex size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground'>
+            <Shield className='size-4' aria-hidden='true' />
+          </div>
+          <div className='grid flex-1 text-start text-sm leading-tight'>
+            <span className='truncate font-semibold'>{user.name}</span>
+            <span className='truncate text-xs text-muted-foreground'>
+              {user.email}
+            </span>
+          </div>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  )
+}
