@@ -1,0 +1,27 @@
+{
+  "contract_id": "550e8400-e29b-41d4-a716-446655440000",
+  "version": 1,
+  "status": "PENDING_APPROVAL",
+  "agent": {
+    "agent_id": "agent-k8s-remediator-01",
+    "agent_name": "Kubernetes Remediation Agent"
+  },
+  "action": {
+    "action": "scale_deployment",
+    "target": "deployment/checkout-api",
+    "namespace": "prod-checkout",
+    "parameters": {
+      "replicas": 3,
+      "reason": "cpu_saturation_mitigation"
+    }
+  },
+  "constraints": {
+    "requires_approval": true,
+    "max_executions": 1,
+    "expires_in_seconds": 900
+  },
+  "policy_decision": "REVIEW",
+  "digest": "sha256:4f3c2b1a0e9d8c7b6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b",
+  "created_at": "2026-12-11T20:00:00Z",
+  "expires_at": "2026-12-11T20:15:00Z"
+}
