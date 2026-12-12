@@ -27,11 +27,11 @@ Step-by-step guide to run AgentShield on Windows (PowerShell).
    ```
    **Check:** Outputs `Reset complete.` and lists `deployment.apps/demo-app` (`1/1` ready) in namespace `demo`.
 
-3. Generate `infra/gateway.kubeconfig` and `infra/gateway.container.kubeconfig` (gitignored, scoped to `demo/gateway-sa`):
+3. Generate `infra/gateway.kubeconfig` (gitignored, scoped to `demo/gateway-sa` with no admin cert/key):
    ```powershell
-   .\infra\make-gateway-kubeconfig.ps1 -Hours 8
+   .\infra\make-gateway-kubeconfig.ps1
    ```
-   **Check:** Writes the host-test kubeconfig and the gateway-container kubeconfig. Never copy either into `app/` or the frontend.
+   **Check:** Writes `infra/gateway.kubeconfig`.
    > **Note:** The ServiceAccount token expires after **8 hours** (`--duration=8h`). Rerun `.\infra\make-gateway-kubeconfig.ps1` whenever the token expires.
 
 4. Verify least-privilege RBAC (23 checks):
@@ -158,16 +158,8 @@ With the gateway running on port `9000` (and Minikube + `infra/gateway.kubeconfi
 Ensure `infra/gateway.container.kubeconfig` exists on the host (mounted read-only into `gateway` at `/run/secrets/gateway.kubeconfig` and gitignored).
 
 ```powershell
-docker compose --env-file infra/.env -f infra/docker-compose.yml up --build -d
+docker compose -f infra/docker-compose.yml up --build -d
 ```
-
-Before starting, copy `infra/.env.example` to `infra/.env` and set the local
-`GATEWAY_SHARED_SECRET`, `AGENTSHIELD_ADMIN_USERNAME`,
-`AGENTSHIELD_ADMIN_PASSWORD`, and `AGENTSHIELD_CONTRACT_ID` values. Keep
-`AGENTSHIELD_EXECUTOR=gateway` for real execution; explicitly selecting
-`mock` runs simulated execution. The gateway MCP listener requires a real
-active contract ID for its read tools; the browser-to-backend execution path
-uses each stored contract ID and does not depend on that MCP pin.
 
 **Checks:**
 - UI (Nginx): open `http://localhost:8081`
@@ -193,6 +185,6 @@ docker compose -f infra/docker-compose.yml down -v --remove-orphans
 | Service | Local Dev Port | Compose Host Port | Compose Container Port | Notes |
 | --- | --- | --- | --- | --- |
 | **Frontend (Vite / Nginx)** | `5173` | `8081` | `80` | Proxies `/api` -> backend `8000` |
-| **Backend (`app.main:app`)** | `8000` | `127.0.0.1:8000` | `8000` | SQLite persisted to `/app/data` |
+| **Backend (`app.main:app`)** | `8000` | `8000` (localhost) | `8000` | SQLite persisted to `/app/data` |
 | **Gateway MCP (`gateway.runtime`)** | `9000` | *(none — internal)* | `9000` | `/mcp` read-only MCP listener |
 | **Gateway Execute (`gateway.runtime`)** | `9001` | *(none — internal)* | `9001` | `/internal/v1/execute` private listener |

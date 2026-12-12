@@ -150,29 +150,12 @@ def revoke_contract(
     if current_user.role == UserRole.AGENT:
         owner = current_user.agent_id or f"agent-{current_user.username}"
         if contract.agent.agent_id != owner:
-            record_authorization_denied(
-                database=database,
-                user=current_user,
-                reason=(
-                    f"Agent '{current_user.username}' attempted to revoke contract "
-                    f"'{contract_id}' owned by '{contract.agent.agent_id}'."
-                ),
-                resource=f"POST /api/v1/contracts/{contract_id}/revoke",
-            )
             raise AuthorizationDeniedError("Agents can only revoke their own contracts.")
 
     now = datetime.now(timezone.utc)
     if contract.status not in {ContractStatus.ACTIVE, ContractStatus.PENDING_APPROVAL}:
         raise HTTPException(status_code=409, detail="Contract is not revocable.")
     if now >= contract.expires_at:
-        with database.atomic_transaction() as conn:
-            database.update_contract_status_in_tx(
-                conn,
-                contract_id=contract.contract_id,
-                expected_version=contract.version,
-                expected_status=contract.status,
-                new_status=ContractStatus.EXPIRED,
-            )
         raise HTTPException(status_code=409, detail="Expired contracts cannot be revoked.")
 
     with database.atomic_transaction() as conn:

@@ -22,15 +22,3 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
-
-# Python
-.venv/
-__pycache__/
-.pytest_cache/
-*.py[cod]
-.env
-.env.*
-!.env.example
-*kubeconfig*
-!infra/make-gateway-kubeconfig.ps1
-data/

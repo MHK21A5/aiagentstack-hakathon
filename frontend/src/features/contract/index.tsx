@@ -16,12 +16,10 @@ import { toast } from 'sonner'
 import {
   TOOL_CATALOG,
   isEndpointUnavailableError,
-  isExecutableContractAction,
   useConfirmContractMutation,
   useContractQuery,
   useCreateContractMutation,
   useRevokeContractMutation,
-  type ContractCreatePayload,
 } from '@/lib/api'
 import { AgentShieldHeader } from '@/components/agentshield-header'
 import { Main } from '@/components/layout/main'
@@ -47,6 +45,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -55,11 +54,11 @@ const TOOL_DESCRIPTIONS: Record<
   string,
   { tier: 'ALLOW' | 'REVIEW'; description: string }
 > = {
-  get_deployments: {
+  get_deployment: {
     tier: 'ALLOW',
     description: 'Read deployment status & pod metadata',
   },
-  get_pod_logs: {
+  read_logs: {
     tier: 'ALLOW',
     description: 'Fetch bounded redacted logs',
   },
@@ -71,70 +70,6 @@ const TOOL_DESCRIPTIONS: Record<
     tier: 'REVIEW',
     description: 'Requires operator approval before dispatch',
   },
-  get_pods: {
-    tier: 'ALLOW',
-    description: 'Not executable yet: no backend executor mapping',
-  },
-  list_pods: {
-    tier: 'ALLOW',
-    description: 'Not executable yet: no backend executor mapping',
-  },
-  describe_pod: {
-    tier: 'ALLOW',
-    description: 'Not executable yet: no backend executor mapping',
-  },
-}
-
-export function clampContractDurationSeconds(value: string | number): number {
-  const parsed = Number.parseInt(String(value), 10)
-  const normalized = Number.isNaN(parsed) ? 1800 : parsed
-  return Math.min(1800, Math.max(1, normalized))
-}
-
-export function formatPreviewTarget(namespace: string, deployment: string): string {
-  const name = deployment.trim().replace(/^deployment\//, '')
-  return `${namespace.trim()}/${name}`
-}
-
-export function buildContractPayload(input: {
-  action: string
-  namespace: string
-  deployment: string
-  replicas: number
-  durationSeconds: number
-  objective: string
-}): ContractCreatePayload {
-  const target = input.deployment.startsWith('deployment/')
-    ? input.deployment
-    : `deployment/${input.deployment}`
-  const parameters: Record<string, unknown> =
-    input.action === 'scale_deployment'
-      ? {
-          replicas: Math.min(3, Math.max(1, input.replicas)),
-          reason: input.objective.trim() || 'cpu_saturation_mitigation',
-        }
-      : input.action === 'get_pod_logs'
-        ? { tail_lines: 100 }
-        : {}
-
-  return {
-    agent: {
-      agent_id: 'agent-k8s-remediator-01',
-      agent_name: 'Kubernetes Remediation Agent',
-    },
-    requested_by: 'sre-oncall@agentshield.local',
-    action: {
-      action: input.action,
-      target,
-      namespace: input.namespace.trim(),
-      parameters,
-    },
-    constraints: {
-      requires_approval: true,
-      max_executions: 1,
-      expires_in_seconds: input.durationSeconds,
-    },
-  }
 }
 
 export function ContractPage() {
@@ -154,7 +89,9 @@ export function ContractPage() {
   const [objective, setObjective] = useState('cpu_saturation_mitigation')
   const [namespace, setNamespace] = useState('demo')
   const [deployment, setDeployment] = useState('demo-app')
-  const [selectedTool, setSelectedTool] = useState<string>('scale_deployment')
+  const [selectedTools, setSelectedTools] = useState<string[]>([
+    'scale_deployment',
+  ])
   const [maxReplicas, setMaxReplicas] = useState('3')
   const [durationSeconds, setDurationSeconds] = useState('1800')
   const [confirmOpen, setConfirmOpen] = useState(false)
@@ -186,6 +123,16 @@ export function ContractPage() {
     contract.runState !== 'STOPPED' &&
     !revokeMutation.isPending
 
+  const toggleTool = (tool: string) => {
+    setSelectedTools((prev) =>
+      prev.includes(tool)
+        ? prev.length > 1
+          ? prev.filter((t) => t !== tool)
+          : prev
+        : [...prev, tool]
+    )
+  }
+
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault()
     const cleanNamespace = namespace.trim()
@@ -194,21 +141,37 @@ export function ContractPage() {
       3,
       Math.max(1, Number.parseInt(maxReplicas, 10) || 3)
     )
-    const parsedDuration = clampContractDurationSeconds(durationSeconds)
-    if (!isExecutableContractAction(selectedTool)) {
-      toast.warning('This action is visible for policy context but is not executable yet.')
-      return
-    }
+    const parsedDuration = Math.min(
+      86400,
+      Math.max(1, Number.parseInt(durationSeconds, 10) || 1800)
+    )
+    const primaryAction = selectedTools[0] ?? 'scale_deployment'
+    const normalizedTarget = cleanDeployment.startsWith('deployment/')
+      ? cleanDeployment
+      : `deployment/${cleanDeployment}`
 
     createMutation.mutate(
-      buildContractPayload({
-        action: selectedTool,
-        namespace: cleanNamespace,
-        deployment: cleanDeployment,
-        replicas: parsedReplicas,
-        durationSeconds: parsedDuration,
-        objective,
-      }),
+      {
+        agent: {
+          agent_id: 'agent-k8s-remediator-01',
+          agent_name: 'Kubernetes Remediation Agent',
+        },
+        requested_by: 'sre-oncall@agentshield.local',
+        action: {
+          action: primaryAction,
+          target: normalizedTarget,
+          namespace: cleanNamespace,
+          parameters: {
+            replicas: parsedReplicas,
+            reason: objective.trim() || 'cpu_saturation_mitigation',
+          },
+        },
+        constraints: {
+          requires_approval: true,
+          max_executions: 1,
+          expires_in_seconds: parsedDuration,
+        },
+      },
       {
         onSuccess: (created) => {
           confirmMutation.reset()
@@ -224,7 +187,7 @@ export function ContractPage() {
   }
 
   const handleConfirm = () => {
-    confirmMutation.mutate(contract?.id, {
+    confirmMutation.mutate(undefined, {
       onSuccess: () => {
         toast.info('Contract confirmed.')
       },
@@ -424,7 +387,7 @@ export function ContractPage() {
                 <div className='grid gap-4 sm:grid-cols-2'>
                   <div className='space-y-1.5'>
                     <Label htmlFor='contract-replicas'>
-                      Scale target replicas (1–3; scale only)
+                      Max Replicas (1–3)
                     </Label>
                     <Input
                       id='contract-replicas'
@@ -445,7 +408,7 @@ export function ContractPage() {
                       id='contract-duration'
                       type='number'
                       min={1}
-                      max={1800}
+                      max={86400}
                       value={durationSeconds}
                       onChange={(e) => setDurationSeconds(e.target.value)}
                       className='font-mono text-sm'
@@ -456,15 +419,14 @@ export function ContractPage() {
 
                 <div className='space-y-2'>
                   <div>
-                    <Label>Single contract action</Label>
+                    <Label>Tool Authorization Matrix</Label>
                     <p className='text-xs text-muted-foreground'>
-                      Select one action per contract. Unsupported actions remain visible.
+                      Direct execution (ALLOW) vs operator verification (REVIEW)
                     </p>
                   </div>
                   <div className='grid gap-2 sm:grid-cols-2'>
                     {TOOL_CATALOG.map((tool) => {
-                      const checked = selectedTool === tool
-                      const executable = isExecutableContractAction(tool)
+                      const checked = selectedTools.includes(tool)
                       const meta = TOOL_DESCRIPTIONS[tool] ?? {
                         tier: 'ALLOW' as const,
                         description: 'Scoped gateway tool',
@@ -481,16 +443,13 @@ export function ContractPage() {
                         <label
                           key={tool}
                           htmlFor={tool}
-                          className={`flex items-start gap-2.5 rounded-md border p-2.5 text-xs ${executable ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'} ${cardClasses}`}
+                          className={`flex cursor-pointer items-start gap-2.5 rounded-md border p-2.5 text-xs ${cardClasses}`}
                         >
-                          <input
+                          <Checkbox
                             id={tool}
-                            type='radio'
-                            name='contract-action'
                             checked={checked}
-                            disabled={!executable}
-                            onChange={() => setSelectedTool(tool)}
-                            className='mt-0.5 accent-emerald-600'
+                            onCheckedChange={() => toggleTool(tool)}
+                            className='mt-0.5'
                           />
                           <div className='min-w-0 flex-1 space-y-0.5'>
                             <div className='flex items-center justify-between gap-1.5'>
@@ -500,14 +459,12 @@ export function ContractPage() {
                               <Badge
                                 variant='outline'
                                 className={
-                                  !executable
-                                    ? 'border-slate-300 bg-slate-100 font-mono text-[10px] text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                                    : isReview
-                                      ? 'border-amber-300 bg-amber-50 font-mono text-[10px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400'
-                                      : 'border-emerald-200 bg-emerald-50 font-mono text-[10px] text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-400'
+                                  isReview
+                                    ? 'border-amber-300 bg-amber-50 font-mono text-[10px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400'
+                                    : 'border-emerald-200 bg-emerald-50 font-mono text-[10px] text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-400'
                                 }
                               >
-                                {executable ? meta.tier : 'NOT EXECUTABLE YET'}
+                                {meta.tier}
                               </Badge>
                             </div>
                             <p className='text-[11px] text-slate-600 dark:text-slate-400'>
@@ -517,23 +474,6 @@ export function ContractPage() {
                         </label>
                       )
                     })}
-                  </div>
-
-                  <div className='rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs dark:border-sky-500/30 dark:bg-sky-500/5'>
-                    <p className='font-semibold'>Contract preview</p>
-                    <p className='mt-1 font-mono'>
-                      {selectedTool} → {formatPreviewTarget(namespace, deployment)}
-                      {selectedTool === 'scale_deployment'
-                        ? ` • replicas=${Math.min(3, Math.max(1, Number.parseInt(maxReplicas, 10) || 3))}`
-                        : selectedTool === 'get_pod_logs'
-                          ? ' • tail_lines=100'
-                          : ''}
-                    </p>
-                    <p>
-                      One action; max executions 1; duration{' '}
-                      {clampContractDurationSeconds(durationSeconds)} seconds;
-                      approval required.
-                    </p>
                   </div>
 
                   <div className='space-y-1.5 pt-1'>

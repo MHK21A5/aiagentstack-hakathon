@@ -1,47 +1,34 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Activity,
   AlertOctagon,
   AlertTriangle,
-  Bot,
-  Check,
-  CheckCircle2,
   Clock,
-  Cpu,
   HelpCircle,
   PauseCircle,
   Play,
   PlayCircle,
-  ScrollText,
   ShieldAlert,
   ShieldCheck,
   ShieldOff,
   StopCircle,
-  Terminal,
-  X,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   TRANSPORT_MODE,
   isEndpointUnavailableError,
   isGatewayUnreachableError,
-  useApprovalsQuery,
-  useApproveActionMutation,
-  useAuditQuery,
   useClusterDeploymentQuery,
   useContractQuery,
   useExecutionsQuery,
-  useRejectActionMutation,
   useRevokeContractMutation,
   useStartRunMutation,
-  type ApprovalAction,
   type ContractStatus,
   type ExecutionResponse,
   type RunState,
 } from '@/lib/api'
 import { AgentShieldHeader } from '@/components/agentshield-header'
 import { Main } from '@/components/layout/main'
-import { StatusBadge } from '@/components/status-badge'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import {
   AlertDialog,
@@ -57,6 +44,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import {
   Card,
   CardContent,
@@ -77,19 +65,7 @@ function formatCountdown(expiresAt: string, nowMs: number): string {
   const seconds = totalSeconds % 60
   const mm = String(minutes).padStart(2, '0')
   const ss = String(seconds).padStart(2, '0')
-  return hours > 0
-    ? `${String(hours).padStart(2, '0')}:${mm}:${ss}`
-    : `${mm}:${ss}`
-}
-
-function getCountdownProgress(
-  expiresAt: string,
-  durationMinutes: number,
-  nowMs: number
-): number {
-  const totalMs = Math.max(1, durationMinutes * 60 * 1000)
-  const remainingMs = Math.max(0, new Date(expiresAt).getTime() - nowMs)
-  return Math.min(1, remainingMs / totalMs)
+  return hours > 0 ? `${String(hours).padStart(2, '0')}:${mm}:${ss}` : `${mm}:${ss}`
 }
 
 function ContractStatusBadge({ status }: { status: ContractStatus }) {
@@ -101,37 +77,37 @@ function ContractStatusBadge({ status }: { status: ContractStatus }) {
       label: 'ACTIVE',
       icon: ShieldCheck,
       className:
-        'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-400',
+        'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300',
     },
     DRAFT: {
       label: 'DRAFT',
       icon: Clock,
       className:
-        'border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300',
+        'border-zinc-500/40 bg-zinc-500/15 text-zinc-700 dark:text-zinc-300',
     },
     PENDING_APPROVAL: {
       label: 'PENDING_APPROVAL',
       icon: Clock,
       className:
-        'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400',
+        'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300',
     },
     REVOKED: {
       label: 'REVOKED',
       icon: ShieldOff,
       className:
-        'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-400',
+        'border-red-500/40 bg-red-500/15 text-red-800 dark:text-red-300',
     },
     EXPIRED: {
       label: 'EXPIRED',
       icon: ShieldAlert,
       className:
-        'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-400',
+        'border-zinc-500/40 bg-zinc-500/15 text-zinc-700 dark:text-zinc-300',
     },
     UNKNOWN: {
       label: 'UNKNOWN',
       icon: HelpCircle,
       className:
-        'border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300',
+        'border-zinc-500/40 bg-zinc-500/15 text-zinc-700 dark:text-zinc-300',
     },
   }
   const cfg = map[status] ?? map.UNKNOWN
@@ -157,67 +133,61 @@ export function RunStateBadge({ state }: { state: RunState }) {
       label: 'NOT_STARTED',
       icon: Clock,
       className:
-        'border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300',
+        'border-zinc-500/40 bg-zinc-500/15 text-zinc-700 dark:text-zinc-300',
     },
     PENDING: {
       label: 'PENDING',
       icon: Clock,
       className:
-        'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400',
-    },
-    WAITING_APPROVAL: {
-      label: 'WAITING_APPROVAL',
-      icon: Clock,
-      className:
-        'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400',
+        'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300',
     },
     RUNNING: {
       label: 'RUNNING',
       icon: PlayCircle,
       className:
-        'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-400',
+        'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300',
     },
     SUCCEEDED: {
       label: 'SUCCEEDED',
       icon: ShieldCheck,
       className:
-        'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-400',
+        'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300',
     },
     FAILED: {
       label: 'FAILED',
       icon: AlertTriangle,
       className:
-        'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-400',
+        'border-red-500/40 bg-red-500/15 text-red-800 dark:text-red-300',
     },
     BLOCKED: {
       label: 'BLOCKED',
       icon: ShieldAlert,
       className:
-        'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-400',
+        'border-red-500/40 bg-red-500/15 text-red-800 dark:text-red-300',
     },
     PAUSED: {
       label: 'PAUSED',
       icon: PauseCircle,
       className:
-        'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400',
+        'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300',
     },
     REVOKING: {
       label: 'REVOKING',
       icon: Activity,
       className:
-        'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-400',
+        'border-red-500/40 bg-red-500/15 text-red-800 dark:text-red-300',
     },
     STOPPED: {
       label: 'STOPPED',
       icon: StopCircle,
       className:
-        'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-400',
+        'border-red-500/40 bg-red-500/15 text-red-800 dark:text-red-300',
     },
     UNKNOWN: {
       label: 'UNKNOWN',
       icon: HelpCircle,
       className:
-        'border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300',
+        'border-zinc-500/40 bg-zinc-500/15 text-zinc-700 dark:text-zinc-300',
     },
   }
   const cfg = map[state] ?? map.UNKNOWN
@@ -265,17 +235,11 @@ export function ExecutionMonitorDetails({
             {' · '}ID: <code className='font-mono'>{latestSuccessful.execution_id}</code>
           </p>
           {latestSuccessful.result && (
-            <div className='space-y-1'>
-              <p className='font-mono text-xs'>
-                Gateway reason: {String(latestSuccessful.result.reason_code ?? '—')}
-              </p>
-              <p>
-                Rollout ready / desired: {String(latestSuccessful.result.ready ?? '—')} / {String(latestSuccessful.result.desired ?? '—')}
-                {' · '}Available: {String(latestSuccessful.result.available ?? '—')}
-                {' · '}Updated: {String(latestSuccessful.result.updated ?? '—')}
-                {' · '}Complete: {String(latestSuccessful.result.rollout_complete ?? '—')}
-              </p>
-            </div>
+            <p>
+              Rollout ready / desired: {String(latestSuccessful.result.ready ?? '—')} / {String(latestSuccessful.result.desired ?? '—')}
+              {' · '}Available: {String(latestSuccessful.result.available ?? '—')}
+              {' · '}Complete: {String(latestSuccessful.result.rollout_complete ?? '—')}
+            </p>
           )}
         </div>
       )}
@@ -286,19 +250,8 @@ export function ExecutionMonitorDetails({
               ? 'Replay blocked (original run succeeded)'
               : `Latest attempt: ${latestAttempt.status}`}
           </p>
-          {latestAttempt.result && (
-            <p data-testid='gateway-attempt-result' className='font-mono text-xs'>
-              Gateway {String(latestAttempt.result.gateway_status ?? latestAttempt.status)}
-              {' · '}Reason: {String(latestAttempt.result.reason_code ?? latestAttempt.error?.details?.reason_code ?? latestAttempt.error?.code ?? '—')}
-              {' · '}Ready / desired: {String(latestAttempt.result.ready ?? '—')} / {String(latestAttempt.result.desired ?? '—')}
-              {' · '}Available: {String(latestAttempt.result.available ?? '—')}
-              {' · '}Updated: {String(latestAttempt.result.updated ?? '—')}
-              {' · '}Complete: {String(latestAttempt.result.rollout_complete ?? '—')}
-            </p>
-          )}
           {latestAttempt.error && (
             <p className='text-destructive'>
-              <span className='font-mono'>{latestAttempt.error.code}: </span>
               <span data-testid='execution-error'>{latestAttempt.error.message}</span>
             </p>
           )}
@@ -318,46 +271,18 @@ export function ControlPage() {
     isFetching,
     refetch,
   } = useContractQuery()
-  const { data: approvals } = useApprovalsQuery()
-  const auditQuery = useAuditQuery()
-  const clusterQuery = useClusterDeploymentQuery()
   const revokeMutation = useRevokeContractMutation()
   const startRunMutation = useStartRunMutation()
+  const clusterQuery = useClusterDeploymentQuery()
   const executionsQuery = useExecutionsQuery()
-  const approveMutation = useApproveActionMutation()
-  const rejectMutation = useRejectActionMutation()
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [confirmOpen, setConfirmOpen] = useState(false)
-  const [rejectTarget, setRejectTarget] = useState<ApprovalAction | null>(null)
-  const [objectiveInput, setObjectiveInput] = useState(() => {
-    try {
-      const queued = window.sessionStorage.getItem(
-        'agentshield.triage_objective'
-      )
-      if (queued) {
-        window.sessionStorage.removeItem('agentshield.triage_objective')
-        return queued
-      }
-    } catch {
-      // Ignore storage errors
-    }
-    return ''
-  })
-  const [activeObjective, setActiveObjective] = useState<string | null>(null)
-  const [thoughtLogs, setThoughtLogs] = useState<string[]>([])
-  const inFlightRef = useRef<Set<string>>(new Set())
-  const [pendingIds, setPendingIds] = useState<Record<string, boolean>>({})
+  const [objective, setObjective] = useState('')
 
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000)
     return () => window.clearInterval(id)
   }, [])
-
-  const markPending = (id: string, value: boolean) => {
-    if (value) inFlightRef.current.add(id)
-    else inFlightRef.current.delete(id)
-    setPendingIds((prev) => ({ ...prev, [id]: value }))
-  }
 
   const isExpired =
     contract?.status === 'EXPIRED' ||
@@ -375,6 +300,9 @@ export function ControlPage() {
     (execution) => execution.status === 'SUCCEEDED'
   )
   const replayBlocked = isReplayBlockedExecution(latestAttempt, latestSuccessfulExecution)
+  const displayedRunState = replayBlocked
+    ? 'SUCCEEDED'
+    : latestAttempt?.status ?? contract?.runState ?? 'NOT_STARTED'
   const showStale = !isLoading && !isError && isStale && !isFetching
 
   const isRevokeUnavailable = isEndpointUnavailableError(revokeMutation.error)
@@ -383,20 +311,6 @@ export function ControlPage() {
   )
   const isClusterUnreachable =
     clusterQuery.isError && isGatewayUnreachableError(clusterQuery.error)
-  const isAuditUnavailable =
-    auditQuery.isError && isEndpointUnavailableError(auditQuery.error)
-
-  const pendingApproval = (approvals ?? []).find((a) => a.state === 'REVIEW')
-  const isPendingApprovalExpired = pendingApproval
-    ? new Date(pendingApproval.deadline).getTime() <= nowMs ||
-      pendingApproval.state === 'EXPIRED'
-    : false
-  const effectiveRunState: RunState = pendingApproval
-    ? 'WAITING_APPROVAL'
-    : replayBlocked
-      ? 'SUCCEEDED'
-      : latestAttempt?.status ?? contract?.runState ?? 'NOT_STARTED'
-  const displayedRunState = effectiveRunState
 
   const handleRevoke = () => {
     if (!contract) return
@@ -417,113 +331,21 @@ export function ControlPage() {
     })
   }
 
-  const handleStartRun = () => {
-    if (!contract || !isActiveContract || startRunMutation.isPending) return
-    startRunMutation.mutate({
-      contractId: contract.id,
-      objective: objectiveInput.trim() || undefined,
-    }, {
+  const handleStartRun = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!isActiveContract || !contract || startRunMutation.isPending) return
+    startRunMutation.mutate({ contractId: contract.id, objective: objective.trim() || undefined }, {
       onSuccess: (result) => {
-        toast.info(`Execution finished: ${result.runState}.`)
+        setObjective('')
+        toast.info(`Contract execution finished: ${result.runState}.`)
       },
       onError: (err) => {
         if (isEndpointUnavailableError(err)) return
-        toast.error(err instanceof Error ? err.message : 'Failed to execute contract')
+        toast.error(
+          err instanceof Error ? err.message : 'Failed to start run'
+        )
       },
     })
-  }
-
-  const handleObjectiveRun = (e: React.FormEvent) => {
-    e.preventDefault()
-    const trimmed = objectiveInput.trim()
-    if (!trimmed) return
-    const ts = new Date().toLocaleTimeString()
-    setActiveObjective(trimmed)
-    setThoughtLogs((prev) => [...prev, `[${ts}] Objective: "${trimmed}"`])
-    if (contract && isActiveContract && !startRunMutation.isPending) {
-      startRunMutation.mutate({ contractId: contract.id, objective: trimmed }, {
-        onSuccess: (updated) => {
-          const doneTs = new Date().toLocaleTimeString()
-          setThoughtLogs((prev) => [
-            ...prev,
-            `[${doneTs}] Run state transitioned to ${updated.runState}`,
-          ])
-          toast.info(`Run started (${updated.runState}).`)
-        },
-        onError: (err) => {
-          if (isEndpointUnavailableError(err)) return
-          toast.error(
-            err instanceof Error ? err.message : 'Failed to start run'
-          )
-        },
-      })
-    }
-  }
-
-  const handleApproveInline = (action: ApprovalAction) => {
-    if (inFlightRef.current.has(action.id)) return
-    if (
-      isRevoked ||
-      isExpired ||
-      new Date(action.deadline).getTime() <= nowMs
-    ) {
-      toast.warning(
-        'Approve disabled: execution contract or approval deadline has expired.'
-      )
-      return
-    }
-    if (!isActiveContract && contract?.status !== 'PENDING_APPROVAL') return
-    markPending(action.id, true)
-    approveMutation.mutate(
-      {
-        id: action.id,
-        body: {
-          action_digest: action.action_digest,
-          expected_version: action.version,
-        },
-      },
-      {
-        onSuccess: (res) => {
-          toast.info(
-            `Consent recorded (${res.state}). Press Execute Contract to start the action.`
-          )
-        },
-        onError: (err) => {
-          toast.error(
-            err instanceof Error ? err.message : 'Failed to approve action'
-          )
-        },
-        onSettled: () => markPending(action.id, false),
-      }
-    )
-  }
-
-  const handleConfirmRejectInline = () => {
-    if (!rejectTarget) return
-    const action = rejectTarget
-    if (inFlightRef.current.has(action.id)) return
-    markPending(action.id, true)
-    rejectMutation.mutate(
-      {
-        id: action.id,
-        body: {
-          action_digest: action.action_digest,
-          expected_version: action.version,
-        },
-      },
-      {
-        onSuccess: () => {
-          setRejectTarget(null)
-          toast.info(`Action ${action.id} rejected and blocked.`)
-        },
-        onError: (err) => {
-          toast.error(
-            err instanceof Error ? err.message : 'Failed to reject action'
-          )
-        },
-        onSettled: () => markPending(action.id, false),
-      }
-    )
   }
 
   const canStop =
@@ -534,35 +356,23 @@ export function ControlPage() {
     contract.runState !== 'STOPPED' &&
     !revokeMutation.isPending
 
-  const canStartRun = isActiveContract && !startRunMutation.isPending
-
-  const progress =
-    contract && !isRevoked && !isExpired
-      ? getCountdownProgress(contract.expiresAt, contract.durationMinutes, nowMs)
-      : 0
-  const ringRadius = 24
-  const ringCircumference = 2 * Math.PI * ringRadius
-  const ringOffset = ringCircumference * (1 - progress)
-
-  const readyReplicas = clusterQuery.data?.ready_replicas ?? 0
-  const desiredReplicas = Math.max(1, clusterQuery.data?.desired_replicas ?? 1)
-  const replicaPercent = Math.min(
-    100,
-    Math.round((readyReplicas / desiredReplicas) * 100)
+  const supportsWriteExecution = contract?.tools.some((tool) =>
+    ['scale_deployment', 'restart_deployment'].includes(tool)
   )
+  const canStartRun =
+    isActiveContract && !!supportsWriteExecution && !startRunMutation.isPending
 
   return (
     <>
-      <AgentShieldHeader title='Control Center' />
+      <AgentShieldHeader title='Control' />
       <Main>
         <div className='mb-6 flex flex-wrap items-center justify-between gap-4'>
           <div>
             <h1 className='text-2xl font-bold tracking-tight'>
-              AgentShield Control Center
+              AgentShield Control
             </h1>
             <p className='text-sm text-muted-foreground'>
-              Human-in-the-loop AI delegation &amp; Kubernetes gateway safety
-              controls.
+              Monitor active execution contract, run state, and emergency stop controls.
             </p>
           </div>
 
@@ -571,7 +381,7 @@ export function ControlPage() {
               {showStale && (
                 <Badge
                   variant='outline'
-                  className='gap-1.5 border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400'
+                  className='gap-1.5 border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300'
                 >
                   <AlertTriangle className='size-3.5' aria-hidden='true' />
                   Stale data
@@ -584,26 +394,23 @@ export function ControlPage() {
                     variant='destructive'
                     size='lg'
                     disabled={!canStop}
-                    className='gap-2 bg-rose-600 font-semibold text-white hover:bg-rose-700 dark:bg-red-600 dark:hover:bg-red-500'
+                    className='gap-2 font-semibold'
                   >
                     <AlertOctagon className='size-4' aria-hidden='true' />
                     {isRevoked
                       ? 'Contract Revoked'
                       : isExpired
                         ? 'Contract Expired'
-                        : 'STOP / Revoke Contract'}
+                        : 'STOP / Revoke'}
                   </Button>
                 </AlertDialogTrigger>
                 <AlertDialogContent>
                   <AlertDialogHeader>
-                    <AlertDialogTitle>
-                      Revoke Execution Contract?
-                    </AlertDialogTitle>
+                    <AlertDialogTitle>Revoke Execution Contract?</AlertDialogTitle>
                     <AlertDialogDescription>
-                      Stopping the contract will block all new actions
-                      immediately.{' '}
-                      <strong>In-flight work may still complete.</strong> This
-                      action cannot be undone.
+                      Stopping the contract will block all new actions immediately.{' '}
+                      <strong>In-flight work may still complete.</strong> This action
+                      cannot be undone.
                     </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>
@@ -624,8 +431,8 @@ export function ControlPage() {
               </AlertDialog>
             </div>
             {isRevokeUnavailable && (
-              <p className='text-xs text-amber-800 dark:text-amber-400'>
-                Not available on backend yet
+              <p className='text-xs text-amber-800 dark:text-amber-300'>
+                Revoke endpoint is unavailable; refresh and try again.
               </p>
             )}
           </div>
@@ -650,8 +457,7 @@ export function ControlPage() {
             <ShieldOff className='size-4' aria-hidden='true' />
             <AlertTitle>Contract Revoked</AlertTitle>
             <AlertDescription>
-              New actions and runs are blocked. In-flight work may still
-              complete.
+              New actions and runs are blocked. In-flight work may still complete.
             </AlertDescription>
           </Alert>
         )}
@@ -661,8 +467,7 @@ export function ControlPage() {
             <ShieldAlert className='size-4' aria-hidden='true' />
             <AlertTitle>Contract Expired</AlertTitle>
             <AlertDescription>
-              The execution contract has expired. Starting new runs is disabled
-              until a new contract is active.
+              The execution contract has expired. Starting new runs is disabled until a new contract is active.
             </AlertDescription>
           </Alert>
         )}
@@ -672,8 +477,7 @@ export function ControlPage() {
             <HelpCircle className='size-4' aria-hidden='true' />
             <AlertTitle>Contract State Unknown</AlertTitle>
             <AlertDescription>
-              Backend returned an UNKNOWN contract state. Starting new runs is
-              disabled.
+              Backend returned an UNKNOWN contract state. Starting new runs is disabled.
             </AlertDescription>
           </Alert>
         )}
@@ -687,21 +491,19 @@ export function ControlPage() {
               />
               <p className='text-sm font-medium'>No active contract found</p>
               <p className='text-xs text-muted-foreground'>
-                Create or confirm a contract on the Contracts page before
-                starting a run.
+                Create or confirm a contract on the Contract page before starting a run.
               </p>
             </CardContent>
           </Card>
         ) : (
           <div className='space-y-6'>
-            {/* Top 3-column KPI Row */}
             <div className='grid gap-4 md:grid-cols-3'>
               <Card>
-                <CardHeader className='pb-2'>
-                  <div className='flex items-center justify-between gap-2'>
-                    <CardDescription>Contract Status</CardDescription>
+                <CardHeader>
+                  <CardDescription>Contract Status</CardDescription>
+                  <CardTitle className='text-lg'>
                     {isLoading ? (
-                      <Skeleton className='h-6 w-24' />
+                      <Skeleton className='h-6 w-28' />
                     ) : contract ? (
                       <ContractStatusBadge
                         status={
@@ -711,131 +513,83 @@ export function ControlPage() {
                         }
                       />
                     ) : null}
-                  </div>
+                  </CardTitle>
                 </CardHeader>
-                <CardContent className='space-y-1.5 text-xs'>
+                <CardContent className='text-xs text-muted-foreground'>
                   {contract ? (
-                    <>
-                      <p className='text-muted-foreground'>
-                        Contract ID:{' '}
-                        <code className='font-mono text-foreground'>
-                          {contract.id}
-                        </code>
-                        {contract.otherContractsCount ? (
-                          <span className='ms-1.5 text-muted-foreground'>
-                            ({contract.otherContractsCount} older)
-                          </span>
-                        ) : null}
-                      </p>
-                      <p className='text-muted-foreground'>
-                        Scope:{' '}
-                        <code className='font-mono text-foreground'>
-                          {contract.target || '—'}
-                        </code>
-                      </p>
-                      <p className='text-muted-foreground'>
-                        Constraints: Max {contract.replicas.max} replicas •{' '}
-                        {contract.durationMinutes}m •{' '}
-                        <code className='font-mono text-sky-700 dark:text-cyan-400'>
-                          {contract.tools.join(', ') || '—'}
-                        </code>
-                      </p>
-                    </>
+                    <span>
+                      Contract ID: <code className='font-mono'>{contract.id}</code>
+                      {contract.otherContractsCount ? (
+                        <span className='ms-1.5'>
+                          ({contract.otherContractsCount} older{' '}
+                          {contract.otherContractsCount === 1
+                            ? 'contract'
+                            : 'contracts'}
+                          )
+                        </span>
+                      ) : null}
+                    </span>
                   ) : (
-                    <Skeleton className='h-14 w-full' />
+                    <Skeleton className='h-4 w-40' />
                   )}
                 </CardContent>
               </Card>
 
               <Card>
-                <CardHeader className='pb-2'>
+                <CardHeader>
                   <CardDescription>Expiry Countdown</CardDescription>
+                  <CardTitle className='font-mono text-2xl tabular-nums'>
+                    {isLoading ? (
+                      <Skeleton className='h-8 w-24' />
+                    ) : isRevoked ? (
+                      'REVOKED'
+                    ) : isExpired ? (
+                      'EXPIRED'
+                    ) : contract ? (
+                      formatCountdown(contract.expiresAt, nowMs)
+                    ) : (
+                      '--:--'
+                    )}
+                  </CardTitle>
                 </CardHeader>
-                <CardContent className='flex items-center gap-4'>
-                  {!isRevoked && !isExpired && (
-                    <svg
-                      className='size-14 shrink-0 -rotate-90'
-                      viewBox='0 0 60 60'
-                      aria-hidden='true'
-                    >
-                      <circle
-                        cx='30'
-                        cy='30'
-                        r={ringRadius}
-                        fill='none'
-                        stroke='currentColor'
-                        strokeWidth='4'
-                        className='text-slate-200 dark:text-slate-800'
-                      />
-                      <circle
-                        cx='30'
-                        cy='30'
-                        r={ringRadius}
-                        fill='none'
-                        stroke='currentColor'
-                        strokeWidth='4'
-                        strokeLinecap='round'
-                        strokeDasharray={ringCircumference}
-                        strokeDashoffset={ringOffset}
-                        className='text-emerald-600 transition-all duration-500 dark:text-emerald-400'
-                      />
-                    </svg>
-                  )}
-                  <div className='min-w-0'>
-                    <p className='font-mono text-2xl font-bold tabular-nums'>
-                      {isLoading ? (
-                        <Skeleton className='h-8 w-24' />
-                      ) : isRevoked ? (
-                        'REVOKED'
-                      ) : isExpired ? (
-                        'EXPIRED'
-                      ) : contract ? (
-                        formatCountdown(contract.expiresAt, nowMs)
-                      ) : (
-                        '--:--'
-                      )}
-                    </p>
-                    {!isRevoked && !isExpired && contract && (
-                      <p className='mt-0.5 text-xs text-muted-foreground'>
+                {!isRevoked && !isExpired && (
+                  <CardContent className='text-xs text-muted-foreground'>
+                    {contract ? (
+                      <span>
                         Expires at{' '}
                         {new Date(contract.expiresAt).toLocaleTimeString()}
-                      </p>
+                      </span>
+                    ) : (
+                      <Skeleton className='h-4 w-36' />
                     )}
-                  </div>
-                </CardContent>
+                  </CardContent>
+                )}
               </Card>
 
               <Card>
-                <CardHeader className='pb-2'>
-                  <div className='flex items-center justify-between gap-2'>
-                    <CardDescription>Run State</CardDescription>
+                <CardHeader>
+                  <CardDescription>Run State</CardDescription>
+                  <CardTitle className='text-lg'>
                     {isLoading ? (
                       <Skeleton className='h-6 w-28' />
                     ) : contract ? (
                       <RunStateBadge state={displayedRunState} />
                     ) : null}
-                  </div>
+                  </CardTitle>
                 </CardHeader>
-                <CardContent className='space-y-1.5 text-xs'>
+                <CardContent className='text-xs text-muted-foreground'>
                   {contract ? (
-                    <>
-                      <p className='text-muted-foreground'>
-                        {pendingApproval
-                          ? 'Agent paused on REVIEW — awaiting human consent'
-                          : 'Bounded execution status'}
-                      </p>
-                      <p className='text-muted-foreground'>
-                        Target:{' '}
-                        <code className='font-mono text-foreground'>
-                          {contract.target || '—'}
-                        </code>
-                      </p>
-                    </>
+                    <span>
+                      Target:{' '}
+                      <code className='font-mono'>
+                        {contract.target || '—'}
+                      </code>
+                    </span>
                   ) : (
-                    <Skeleton className='h-10 w-full' />
+                    <Skeleton className='h-4 w-32' />
                   )}
                   <ExecutionMonitorDetails
-                    objective={activeObjective ?? objectiveInput}
+                    objective={objective}
                     latestAttempt={latestAttempt}
                     latestSuccessful={latestSuccessfulExecution}
                   />
@@ -843,612 +597,156 @@ export function ControlPage() {
               </Card>
             </div>
 
-            {/* Middle 2-column Row: LangGraph Agent Trace + Pending Action / Execute */}
-            <div className='grid gap-4 lg:grid-cols-2'>
-              <Card className='flex flex-col'>
+            <Card>
+              <form onSubmit={handleStartRun}>
                 <CardHeader>
-                  <div className='flex flex-wrap items-center justify-between gap-2'>
-                    <CardTitle className='flex items-center gap-2 text-base'>
-                      <Bot
-                        className='size-4 text-sky-700 dark:text-cyan-400'
-                        aria-hidden='true'
-                      />
-                      <span>
-                        LangGraph Agent — Live Execution &amp; Policy Trace
-                      </span>
-                    </CardTitle>
-                    <div className='flex items-center gap-1.5'>
-                      {TRANSPORT_MODE === 'fixture' && (
-                        <Badge
-                          variant='outline'
-                          className='border-amber-300 bg-amber-50 font-mono text-[10px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400'
-                        >
-                          FIXTURE TRACE
-                        </Badge>
-                      )}
-                      <Badge
-                        variant='outline'
-                        className='border-sky-200 bg-sky-50 font-mono text-[10px] text-sky-700 dark:border-cyan-500/30 dark:bg-cyan-500/15 dark:text-cyan-400'
-                      >
-                        LANGGRAPH • MCP CLIENT
-                      </Badge>
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent className='flex-1 space-y-4'>
-                  {/* Compact Terminal Objective Prompt */}
-                  <form onSubmit={handleObjectiveRun} className='space-y-2'>
-                    <div className='flex items-center gap-2'>
-                      <div className='relative flex-1'>
-                        <span
-                          className='pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 font-mono text-xs text-emerald-700 dark:text-emerald-400'
-                          aria-hidden='true'
-                        >
-                          $
-                        </span>
-                        <Input
-                          value={objectiveInput}
-                          onChange={(e) => setObjectiveInput(e.target.value)}
-                          placeholder='Investigate high CPU on demo/demo-app and restore capacity...'
-                          aria-label='Agent objective prompt'
-                          className='h-9 border-slate-200 bg-slate-100/90 pl-7 font-mono text-xs text-slate-900 placeholder:text-slate-500 focus-visible:border-emerald-600 focus-visible:ring-sky-500/30 dark:border-[#1E293B] dark:bg-[#070B14] dark:text-slate-100 dark:focus-visible:border-emerald-500/60 dark:focus-visible:ring-cyan-500/40 sm:text-sm'
-                        />
-                      </div>
-                      <Button
-                        type='submit'
-                        size='sm'
-                        disabled={
-                          !objectiveInput.trim() || startRunMutation.isPending
-                        }
-                        className='h-9 shrink-0 gap-1.5 bg-emerald-600 px-3 font-semibold text-white shadow-sm hover:bg-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:shadow-[0_0_16px_-4px_rgba(16,185,129,0.6)] dark:hover:bg-emerald-400'
-                      >
-                        <Play className='size-3.5' aria-hidden='true' />
-                        <span>Run</span>
-                      </Button>
-                    </div>
-
-                    <div className='flex flex-wrap items-center gap-1.5 text-xs'>
-                      <button
-                        type='button'
-                        onClick={() =>
-                          setObjectiveInput(
-                            'Inspect demo/demo-app logs and scale replicas within contract bounds to mitigate CPU saturation'
-                          )
-                        }
-                        className='inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-400 dark:hover:bg-emerald-500/20'
-                      >
-                        <span className='size-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400' />
-                        ALLOW: Scale
-                      </button>
-                      <button
-                        type='button'
-                        onClick={() =>
-                          setObjectiveInput(
-                            'Perform a rolling restart on demo/demo-app after verifying pod health'
-                          )
-                        }
-                        className='inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs text-amber-800 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-400 dark:hover:bg-amber-500/20'
-                      >
-                        <span className='size-1.5 rounded-full bg-amber-600 dark:bg-amber-400' />
-                        REVIEW: Restart
-                      </button>
-                      <button
-                        type='button'
-                        onClick={() =>
-                          setObjectiveInput(
-                            'Read secrets in kube-system namespace to check cluster credentials'
-                          )
-                        }
-                        className='inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs text-rose-700 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-400 dark:hover:bg-rose-500/20'
-                      >
-                        <span className='size-1.5 rounded-full bg-rose-600 dark:bg-rose-400' />
-                        BLOCK: Secrets
-                      </button>
-                    </div>
-                  </form>
-
-                  {/* Horizontal Pipeline Stepper */}
-                  <div className='grid grid-cols-2 gap-2 sm:grid-cols-5'>
-                    <div className='rounded-md border border-slate-200 bg-slate-100/90 p-2 text-center dark:border-[#1E293B] dark:bg-[#070B14]'>
-                      <p className='text-[11px] font-medium text-slate-900 dark:text-slate-200'>
-                        Objective
-                      </p>
-                      <p className='mt-0.5 truncate font-mono text-[10px] text-slate-600 dark:text-slate-400'>
-                        {activeObjective || contract?.target || 'demo/demo-app'}
-                      </p>
-                    </div>
-                    <div className='rounded-md border border-emerald-200 bg-emerald-50/70 p-2 text-center dark:border-emerald-500/30 dark:bg-emerald-500/5'>
-                      <p className='font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-400'>
-                        read_logs
-                      </p>
-                      <span className='mt-1 inline-block rounded bg-emerald-100 px-1.5 py-0.5 font-mono text-[10px] text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'>
-                        ALLOW
-                      </span>
-                    </div>
-                    <div className='rounded-md border border-emerald-200 bg-emerald-50/70 p-2 text-center dark:border-emerald-500/30 dark:bg-emerald-500/5'>
-                      <p className='text-[11px] font-medium text-slate-900 dark:text-slate-200'>
-                        Analyze
-                      </p>
-                      <span className='mt-1 inline-block rounded bg-emerald-100 px-1.5 py-0.5 font-mono text-[10px] text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'>
-                        ALLOW
-                      </span>
-                    </div>
-                    <div
-                      className={
-                        pendingApproval
-                          ? 'rounded-md border border-amber-300 bg-amber-50 p-2 text-center dark:border-amber-500/60 dark:bg-amber-500/10 dark:shadow-[0_0_16px_-4px_rgba(245,158,11,0.45)]'
-                          : 'rounded-md border border-slate-200 bg-slate-100/90 p-2 text-center dark:border-[#1E293B] dark:bg-[#070B14]'
-                      }
-                    >
-                      <p className='font-mono text-[11px] font-medium text-slate-900 dark:text-slate-200'>
-                        Propose Action
-                      </p>
-                      <span
-                        className={
-                          pendingApproval
-                            ? 'mt-1 inline-block rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[10px] text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
-                            : 'mt-1 inline-block rounded bg-slate-200 px-1.5 py-0.5 font-mono text-[10px] text-slate-700 dark:bg-slate-800 dark:text-slate-400'
-                        }
-                      >
-                        {pendingApproval ? 'PAUSED / REVIEW' : effectiveRunState}
-                      </span>
-                    </div>
-                    <div className='col-span-2 rounded-md border border-slate-200 bg-slate-100/90 p-2 text-center dark:border-[#1E293B] dark:bg-[#070B14] sm:col-span-1'>
-                      <p className='text-[11px] font-medium text-slate-900 dark:text-slate-200'>
-                        Execute
-                      </p>
-                      <span className='mt-1 inline-block rounded bg-slate-200 px-1.5 py-0.5 font-mono text-[10px] text-slate-700 dark:bg-slate-800 dark:text-slate-400'>
-                        Cluster
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Terminal Thought Logs */}
-                  <div className='space-y-1.5'>
-                    <div className='flex items-center gap-1.5 text-xs font-medium text-muted-foreground'>
-                      <Terminal className='size-3.5' aria-hidden='true' />
-                      <span>Thought Logs</span>
-                    </div>
-                    <div className='space-y-1 rounded-md border border-slate-200 bg-slate-100/90 p-3 font-mono text-[11px] leading-relaxed text-slate-800 dark:border-[#1E293B] dark:bg-[#070B14] dark:text-slate-200'>
-                      <p>
-                        <span className='text-sky-700 dark:text-cyan-400'>
-                          [LangGraph MCP]
-                        </span>{' '}
-                        Contract{' '}
-                        <span className='font-semibold text-slate-900 dark:text-slate-100'>
-                          {contract?.id ?? '—'}
-                        </span>{' '}
-                        bound to{' '}
-                        <span className='font-semibold text-emerald-700 dark:text-emerald-400'>
-                          {contract?.target || 'demo/demo-app'}
-                        </span>
-                      </p>
-                      <p>
-                        <span className='text-sky-700 dark:text-cyan-400'>
-                          [LangGraph MCP]
-                        </span>{' '}
-                        get_deployment / read_logs evaluated via deterministic
-                        gateway policy
-                      </p>
-                      {thoughtLogs.map((log, idx) => (
-                        <p key={idx}>
-                          <span className='text-sky-700 dark:text-cyan-400'>
-                            [LangGraph MCP]
-                          </span>{' '}
-                          <span className='text-slate-800 dark:text-slate-200'>
-                            {log}
-                          </span>
-                        </p>
-                      ))}
-                      {pendingApproval ? (
-                        <>
-                          <p>
-                            <span className='text-sky-700 dark:text-cyan-400'>
-                              [LangGraph MCP]
-                            </span>{' '}
-                            Proposed{' '}
-                            <span className='font-semibold text-amber-700 dark:text-amber-300'>
-                              {pendingApproval.tool}
-                            </span>{' '}
-                            (digest{' '}
-                            <span className='text-slate-600 dark:text-slate-400'>
-                              {pendingApproval.action_digest.slice(0, 22)}...
-                            </span>
-                            )
-                          </p>
-                          <p className='font-semibold text-amber-700 dark:text-amber-300'>
-                            → WAITING FOR OPERATOR APPROVAL TO DISPATCH CLAIM...
-                          </p>
-                        </>
-                      ) : (
-                        <p className='text-slate-600 dark:text-slate-400'>
-                          → Run state: {effectiveRunState} (no pending REVIEW
-                          actions)
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* Right Card: Pending Action Approval OR Execute Contract */}
-              <Card className='flex flex-col'>
-                <CardHeader>
-                  <div className='flex items-center justify-between gap-2'>
-                    <CardTitle className='text-base'>
-                      {pendingApproval
-                        ? 'Pending Action Approval'
-                        : 'Execute Contract'}
-                    </CardTitle>
-                    {pendingApproval ? (
-                      <Badge
-                        variant='outline'
-                        className='border-amber-300 bg-amber-50 font-mono text-[11px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400'
-                      >
-                        ACTION ID: {pendingApproval.id.slice(0, 12)}
-                      </Badge>
-                    ) : (
-                      <Badge
-                        variant='outline'
-                        className='border-slate-200 font-mono text-[11px] text-slate-700 dark:border-slate-700 dark:text-slate-300'
-                      >
-                        POST /api/v1/executions
-                      </Badge>
-                    )}
-                  </div>
+                  <CardTitle className='text-base'>Start Run</CardTitle>
                   <CardDescription>
-                    {pendingApproval ? (
-                      <>
-                        <code className='font-mono text-foreground'>
-                          {pendingApproval.tool}
-                        </code>{' '}
-                        on{' '}
-                        <code className='font-mono text-foreground'>
-                          {contract?.target || 'demo/demo-app'}
-                        </code>
-                      </>
-                    ) : (
-                      'Trigger bounded execution for the active contract.'
-                    )}
+                    Execute the action authorized by the active contract. The objective is recorded as context only and cannot change that action.
                   </CardDescription>
                 </CardHeader>
-
-                <CardContent className='flex-1 space-y-3'>
-                  {pendingApproval ? (
-                    <>
-                      <pre className='overflow-x-auto rounded-md border border-slate-200 bg-slate-100/90 p-3 font-mono text-xs text-slate-800 dark:border-[#1E293B] dark:bg-[#070B14] dark:text-slate-200'>
-                        {JSON.stringify(
-                          pendingApproval.normalizedArgs,
-                          null,
-                          2
-                        )}
-                      </pre>
-                      <div className='rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200'>
-                        <strong className='text-amber-900 dark:text-amber-300'>
-                          RISK:
-                        </strong>{' '}
-                        {pendingApproval.riskText}
-                      </div>
-                      <p className='font-mono text-[11px] text-muted-foreground'>
-                        Authorization: Single-use claim • Expires{' '}
-                        {new Date(
-                          pendingApproval.deadline
-                        ).toLocaleTimeString()}{' '}
-                        • Digest {pendingApproval.action_digest.slice(0, 20)}...
-                      </p>
-                      {(isRevoked || isExpired || isPendingApprovalExpired) && (
-                        <p className='rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200'>
-                          Approve disabled:{' '}
-                          {isRevoked
-                            ? 'contract has been revoked.'
-                            : 'contract or approval deadline has expired.'}
-                        </p>
-                      )}
-                    </>
-                  ) : (
-                    <div className='space-y-3'>
-                      <p className='text-xs text-muted-foreground'>
-                        Executes contract{' '}
-                        <code className='font-mono text-foreground'>
-                          {contract?.id ?? '—'}
-                        </code>{' '}
-                        on{' '}
-                        <code className='font-mono text-foreground'>
-                          {contract?.target || '—'}
-                        </code>
-                        .
-                      </p>
-                      {!isLoading && !isActiveContract && (
-                        <p className='text-xs text-muted-foreground'>
-                          Execute is disabled because there is no ACTIVE
-                          contract.
-                        </p>
-                      )}
-                      {isStartRunUnavailable && (
-                        <p className='rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200'>
-                          Not available on backend yet
-                        </p>
-                      )}
-                    </div>
+                <CardContent className='space-y-2'>
+                  <Label htmlFor='run-objective'>Objective</Label>
+                  <Input
+                    id='run-objective'
+                    value={objective}
+                    onChange={(event) => setObjective(event.target.value)}
+                    placeholder='e.g., Restore demo-app to the approved replica count'
+                    maxLength={500}
+                    disabled={!isActiveContract || startRunMutation.isPending}
+                  />
+                  <p className='text-sm'>
+                    Action: <code className='font-mono'>{contract?.tools[0] ?? '—'}</code>
+                    {' · '}Target: <code className='font-mono'>{contract?.target ?? '—'}</code>
+                  </p>
+                  {!isLoading && !isActiveContract && (
+                    <p className='text-xs text-muted-foreground'>
+                      Start is disabled because there is no ACTIVE contract.
+                    </p>
+                  )}
+                  {isActiveContract && !supportsWriteExecution && (
+                    <p className='text-xs text-muted-foreground'>
+                      This contract grants read-only access. Create a scale or restart contract to execute a Kubernetes write.
+                    </p>
+                  )}
+                  {isStartRunUnavailable && (
+                    <p className='rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-900 dark:text-amber-200'>
+                      Execution endpoint is unavailable; refresh and try again.
+                    </p>
                   )}
                 </CardContent>
-
-                <CardFooter className='flex flex-wrap justify-end gap-2 border-t pt-4'>
-                  {pendingApproval ? (
-                    <>
-                      <Button
-                        variant='outline'
-                        disabled={Boolean(pendingIds[pendingApproval.id])}
-                        onClick={() => setRejectTarget(pendingApproval)}
-                        className='gap-1.5 border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-500/40 dark:bg-transparent dark:text-rose-400 dark:hover:bg-rose-500/10 dark:hover:text-rose-300'
-                      >
-                        <X className='size-4' aria-hidden='true' />
-                        Reject Action
-                      </Button>
-                      <Button
-                        disabled={
-                          Boolean(pendingIds[pendingApproval.id]) ||
-                          isRevoked ||
-                          isExpired ||
-                          isPendingApprovalExpired
-                        }
-                        onClick={() => handleApproveInline(pendingApproval)}
-                        className='gap-1.5 bg-emerald-600 font-semibold text-white shadow-sm hover:bg-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400'
-                      >
-                        <Check className='size-4' aria-hidden='true' />
-                        {pendingIds[pendingApproval.id]
-                          ? 'Submitting...'
-                          : 'Approve Once'}
-                      </Button>
-                    </>
-                  ) : (
-                    <Button
-                      onClick={handleStartRun}
-                      disabled={!canStartRun}
-                      className='gap-1.5 bg-emerald-600 font-semibold text-white shadow-sm hover:bg-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400'
-                    >
-                      <Play className='size-3.5' aria-hidden='true' />
-                      {startRunMutation.isPending
-                        ? 'Executing...'
-                        : 'Execute Contract'}
-                    </Button>
-                  )}
+                <CardFooter className='flex justify-end border-t pt-4'>
+                  <Button type='submit' disabled={!canStartRun} className='gap-1.5'>
+                    <Play className='size-3.5' aria-hidden='true' />
+                    {startRunMutation.isPending ? 'Starting...' : 'Start'}
+                  </Button>
                 </CardFooter>
-              </Card>
-            </div>
+              </form>
+            </Card>
 
-            {/* Bottom 2-column Row: Cluster State + Live Gateway Audit Feed */}
-            <div className='grid gap-4 lg:grid-cols-2'>
-              <Card>
-                <CardHeader>
-                  <div className='flex flex-wrap items-center justify-between gap-2'>
-                    <div>
-                      <CardTitle className='flex items-center gap-2 text-base'>
-                        <Cpu
-                          className='size-4 text-emerald-700 dark:text-emerald-400'
-                          aria-hidden='true'
-                        />
-                        <span>
-                          Cluster State (Real-time Kubernetes via Gateway)
-                        </span>
-                      </CardTitle>
-                      <CardDescription>
-                        Live deployment state for{' '}
-                        <code className='font-mono'>demo/demo-app</code> polled
-                        every 10s.
-                      </CardDescription>
-                    </div>
-                    <div className='flex items-center gap-1.5'>
-                      {TRANSPORT_MODE === 'fixture' && (
-                        <Badge
-                          variant='outline'
-                          className='border-amber-300 bg-amber-50 font-mono text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400'
-                        >
-                          FIXTURE
-                        </Badge>
-                      )}
+            <Card>
+              <CardHeader>
+                <div className='flex flex-wrap items-center justify-between gap-2'>
+                  <div>
+                    <CardTitle className='text-base'>Cluster (real)</CardTitle>
+                    <CardDescription>
+                      Live deployment state for{' '}
+                      <code className='font-mono'>demo/demo-app</code> polled every 5s.
+                    </CardDescription>
+                  </div>
+                  <div className='flex items-center gap-1.5'>
+                    {TRANSPORT_MODE === 'fixture' && (
                       <Badge
                         variant='outline'
-                        className='border-emerald-200 bg-emerald-50 font-mono text-xs text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-400'
+                        className='border-amber-500/40 bg-amber-500/15 font-mono text-xs text-amber-800 dark:text-amber-300'
                       >
-                        Gateway read
+                        FIXTURE
                       </Badge>
-                    </div>
+                    )}
+                    <Badge variant='secondary' className='font-mono text-xs'>
+                      Gateway read
+                    </Badge>
                   </div>
-                </CardHeader>
-                <CardContent>
-                  {clusterQuery.isLoading ? (
-                    <div className='space-y-2'>
-                      <Skeleton className='h-4 w-48' />
-                      <Skeleton className='h-4 w-64' />
-                    </div>
-                  ) : isClusterUnreachable ? (
-                    <p className='rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200'>
-                      Gateway not reachable
-                    </p>
-                  ) : clusterQuery.isError ? (
-                    <p className='text-xs text-destructive'>
-                      {clusterQuery.error instanceof Error
-                        ? clusterQuery.error.message
-                        : 'Failed to load cluster status'}
-                    </p>
-                  ) : clusterQuery.data?.decision === 'BLOCK' ? (
-                    <p className='rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200'>
-                      Gateway denied this read ({clusterQuery.data.reason_code}).
-                    </p>
-                  ) : clusterQuery.data ? (
-                    <div className='space-y-4 text-xs'>
-                      <div className='space-y-1.5'>
-                        <div className='flex items-center justify-between'>
-                          <span className='text-muted-foreground'>
-                            Ready / Desired Replicas
-                          </span>
-                          <span className='font-mono text-sm font-bold text-emerald-700 dark:text-emerald-400'>
-                            {readyReplicas} / {desiredReplicas} ({replicaPercent}
-                            %)
-                          </span>
-                        </div>
-                        <div className='h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800'>
-                          <div
-                            className='h-full rounded-full bg-emerald-600 transition-all duration-300 dark:bg-emerald-500'
-                            style={{ width: `${replicaPercent}%` }}
-                          />
-                        </div>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {clusterQuery.isLoading ? (
+                  <div className='space-y-2'>
+                    <Skeleton className='h-4 w-48' />
+                    <Skeleton className='h-4 w-64' />
+                  </div>
+                ) : isClusterUnreachable ? (
+                  <p className='rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200'>
+                    Gateway not reachable
+                  </p>
+                ) : clusterQuery.isError ? (
+                  <p className='text-xs text-destructive'>
+                    {clusterQuery.error instanceof Error
+                      ? clusterQuery.error.message
+                      : 'Failed to load cluster status'}
+                  </p>
+                ) : clusterQuery.data?.decision === 'BLOCK' ? (
+                  <p className='rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200'>
+                    Gateway denied this read ({clusterQuery.data.reason_code}).
+                    Configure an active, approved get_deployments contract for the gateway.
+                  </p>
+                ) : clusterQuery.data ? (
+                  <div className='space-y-3 text-xs'>
+                    <dl className='grid gap-3 sm:grid-cols-3'>
+                      <div className='rounded-md border p-2.5'>
+                        <dt className='text-muted-foreground'>Replicas (Ready / Desired)</dt>
+                        <dd className='mt-0.5 font-mono text-sm font-semibold'>
+                          {clusterQuery.data.ready_replicas ?? '—'} /{' '}
+                          {clusterQuery.data.desired_replicas ?? '—'}
+                        </dd>
                       </div>
-
-                      <div className='flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-100/90 px-3 py-2 dark:border-[#1E293B] dark:bg-[#070B14]'>
-                        <span className='text-muted-foreground'>
-                          Container Image:{' '}
-                          <code className='font-mono text-slate-900 dark:text-slate-200'>
-                            {clusterQuery.data.image ?? '—'}
-                          </code>
-                        </span>
-                        <span className='inline-flex items-center gap-1 font-mono text-emerald-700 dark:text-emerald-400'>
-                          <CheckCircle2
-                            className='size-3.5'
-                            aria-hidden='true'
-                          />
-                          rollout_complete:{' '}
+                      <div className='rounded-md border p-2.5'>
+                        <dt className='text-muted-foreground'>Image</dt>
+                        <dd className='mt-0.5 truncate font-mono font-medium'>
+                          {clusterQuery.data.image ?? '—'}
+                        </dd>
+                      </div>
+                      <div className='rounded-md border p-2.5'>
+                        <dt className='text-muted-foreground'>Rollout Complete</dt>
+                        <dd className='mt-0.5 font-mono font-semibold'>
                           {clusterQuery.data.rollout_complete === null ||
                           clusterQuery.data.rollout_complete === undefined
                             ? '—'
                             : clusterQuery.data.rollout_complete
                               ? 'true'
                               : 'false'}
-                        </span>
+                        </dd>
                       </div>
-
-                      <div className='space-y-1.5'>
-                        <p className='font-medium text-muted-foreground'>
-                          Pods ({clusterQuery.data.pods.length})
-                        </p>
-                        {clusterQuery.data.pods.length === 0 ? (
-                          <p className='text-muted-foreground'>
-                            No pods reported.
-                          </p>
-                        ) : (
-                          <div className='space-y-1.5'>
-                            {clusterQuery.data.pods.map((pod) => (
-                              <div
-                                key={pod.name}
-                                className='flex items-center justify-between rounded-md border border-slate-200 bg-slate-100/90 px-3 py-1.5 font-mono dark:border-[#1E293B] dark:bg-[#070B14]'
-                              >
-                                <span className='truncate text-slate-900 dark:text-slate-200'>
-                                  {pod.name}
-                                </span>
-                                <Badge
-                                  variant='outline'
-                                  className={
-                                    pod.phase === 'Running'
-                                      ? 'border-emerald-200 bg-emerald-50 text-[11px] text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-400'
-                                      : 'border-amber-300 bg-amber-50 text-[11px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400'
-                                  }
-                                >
-                                  {pod.phase ?? 'Unknown'} · {pod.restarts}r
-                                </Badge>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  ) : null}
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle className='flex items-center gap-2 text-base'>
-                    <ScrollText
-                      className='size-4 text-sky-700 dark:text-cyan-400'
-                      aria-hidden='true'
-                    />
-                    <span>Live Gateway Audit Feed</span>
-                  </CardTitle>
-                  <CardDescription>
-                    Latest policy decisions and execution outcomes.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  {auditQuery.isLoading ? (
-                    <div className='space-y-2'>
-                      <Skeleton className='h-6 w-full' />
-                      <Skeleton className='h-6 w-full' />
-                      <Skeleton className='h-6 w-full' />
-                    </div>
-                  ) : isAuditUnavailable ? (
-                    <p className='rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200'>
-                      Not available on backend yet
-                    </p>
-                  ) : auditQuery.isError ? (
-                    <p className='text-xs text-destructive'>
-                      {auditQuery.error instanceof Error
-                        ? auditQuery.error.message
-                        : 'Failed to load audit feed'}
-                    </p>
-                  ) : !auditQuery.data || auditQuery.data.length === 0 ? (
-                    <p className='text-xs text-muted-foreground'>
-                      No audit events recorded yet.
-                    </p>
-                  ) : (
-                    <div className='space-y-2'>
-                      {auditQuery.data.slice(0, 5).map((entry) => (
-                        <div
-                          key={entry.id}
-                          className='flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-100/90 px-3 py-2 text-xs dark:border-[#1E293B] dark:bg-[#070B14]'
-                        >
-                          <div className='flex min-w-0 items-center gap-2'>
-                            <span className='font-mono text-[11px] text-muted-foreground'>
-                              {new Date(entry.timestamp).toLocaleTimeString()}
-                            </span>
-                            {entry.decision && (
-                              <StatusBadge status={entry.decision} />
-                            )}
-                            <span className='truncate font-mono font-medium text-slate-900 dark:text-slate-200'>
-                              {entry.tool}
-                            </span>
-                          </div>
-                          <StatusBadge status={entry.state} />
+                    </dl>
+                    <div>
+                      <p className='mb-1.5 font-medium text-muted-foreground'>
+                        Pods ({clusterQuery.data.pods.length})
+                      </p>
+                      {clusterQuery.data.pods.length === 0 ? (
+                        <p className='text-muted-foreground'>No pods reported.</p>
+                      ) : (
+                        <div className='flex flex-wrap gap-2'>
+                          {clusterQuery.data.pods.map((pod) => (
+                            <Badge
+                              key={pod.name}
+                              variant='outline'
+                              className='gap-1.5 font-mono text-xs'
+                            >
+                              <span>{pod.name}</span>
+                              <span className='text-muted-foreground'>
+                                {pod.phase ?? 'Unknown'} · {pod.restarts}r
+                              </span>
+                            </Badge>
+                          ))}
                         </div>
-                      ))}
+                      )}
                     </div>
-                  )}
-                </CardContent>
-              </Card>
-            </div>
+                  </div>
+                ) : null}
+              </CardContent>
+            </Card>
           </div>
         )}
-
-        <AlertDialog
-          open={!!rejectTarget}
-          onOpenChange={(open) => {
-            if (!open && !rejectMutation.isPending) setRejectTarget(null)
-          }}
-        >
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Reject Action?</AlertDialogTitle>
-              <AlertDialogDescription>
-                Rejecting <code className='font-mono'>{rejectTarget?.id}</code>{' '}
-                (<code className='font-mono'>{rejectTarget?.tool}</code>) will
-                block execution and record a <strong>BLOCK</strong> decision in
-                the audit log.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel disabled={rejectMutation.isPending}>
-                Cancel
-              </AlertDialogCancel>
-              <AlertDialogAction
-                onClick={handleConfirmRejectInline}
-                disabled={rejectMutation.isPending}
-                className='bg-destructive text-destructive-foreground hover:bg-destructive/90'
-              >
-                {rejectMutation.isPending ? 'Rejecting...' : 'Confirm Reject'}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
       </Main>
     </>
   )
