@@ -7,6 +7,7 @@ import type {
   ApproveRequest,
   ApproveResponse,
   AuditEntry,
+  ContractCreatePayload,
   ContractInfo,
 } from './types'
 
@@ -119,6 +120,43 @@ let auditState: AuditEntry[] = [
 
 export const fixtureTransport = {
   async getContract(): Promise<ContractInfo> {
+    return structuredClone(contractState)
+  },
+
+  async createContract(payload: ContractCreatePayload): Promise<ContractInfo> {
+    const rawTarget = payload.action.target.trim()
+    const deploymentName = rawTarget.startsWith('deployment/')
+      ? rawTarget.slice('deployment/'.length)
+      : rawTarget
+    const target = deploymentName
+      ? `${payload.action.namespace}/${deploymentName}`
+      : '—'
+    const replicasParam =
+      typeof payload.action.parameters?.replicas === 'number'
+        ? payload.action.parameters.replicas
+        : 3
+    contractState = {
+      id: `ctr_${Date.now()}`,
+      target,
+      tools: [payload.action.action],
+      replicas: {
+        min: 1,
+        max: Math.max(1, replicasParam),
+        current: replicasParam,
+      },
+      durationMinutes: Math.max(
+        1,
+        Math.round(payload.constraints.expires_in_seconds / 60)
+      ),
+      status: payload.constraints.requires_approval
+        ? 'PENDING_APPROVAL'
+        : 'ACTIVE',
+      runState: payload.constraints.requires_approval ? 'PAUSED' : 'RUNNING',
+      expiresAt: new Date(
+        Date.now() + payload.constraints.expires_in_seconds * 1000
+      ).toISOString(),
+      confirmed: !payload.constraints.requires_approval,
+    }
     return structuredClone(contractState)
   },
 

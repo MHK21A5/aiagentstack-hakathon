@@ -35,7 +35,13 @@ export type ActionState =
   | 'REVIEW'
   | 'EXECUTING'
 
-export type RunState = 'RUNNING' | 'PAUSED' | 'STOPPED' | 'REVOKING' | 'UNKNOWN'
+export type RunState =
+  | 'NOT_STARTED'
+  | 'RUNNING'
+  | 'PAUSED'
+  | 'STOPPED'
+  | 'REVOKING'
+  | 'UNKNOWN'
 
 export type TransportMode = 'fixture' | 'real'
 
@@ -87,6 +93,13 @@ export interface ContractConstraints {
   requires_approval: boolean
   max_executions: number
   expires_in_seconds: number
+}
+
+export interface ContractCreatePayload {
+  agent: AgentIdentity
+  requested_by: string
+  action: ActionRequest
+  constraints: ContractConstraints
 }
 
 export interface ContractResponse {

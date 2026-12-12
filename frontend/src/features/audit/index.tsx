@@ -8,6 +8,7 @@ import {
 import {
   POLL_INTERVAL_MS,
   formatReasonCode,
+  isEndpointUnavailableError,
   useAuditQuery,
   useContractQuery,
 } from '@/lib/api'
@@ -47,6 +48,7 @@ export function AuditPage() {
   } = useAuditQuery()
   const { data: contract } = useContractQuery()
 
+  const isAuditUnavailable = isError && isEndpointUnavailableError(error)
   const showStale = !isLoading && !isError && isStale && !isFetching
   const isRevoked = contract?.status === 'REVOKED'
   const isExpired =
@@ -93,7 +95,7 @@ export function AuditPage() {
           </div>
         </div>
 
-        {isError && (
+        {isError && !isAuditUnavailable && (
           <Alert variant='destructive' className='mb-6'>
             <AlertTitle>Failed to load audit log</AlertTitle>
             <AlertDescription className='flex items-center justify-between gap-4'>
@@ -176,6 +178,15 @@ export function AuditPage() {
                       </TableCell>
                     </TableRow>
                   ))
+                ) : isAuditUnavailable ? (
+                  <TableRow>
+                    <TableCell
+                      colSpan={6}
+                      className='h-24 text-center text-sm text-amber-800 dark:text-amber-300'
+                    >
+                      Not available on backend yet
+                    </TableCell>
+                  </TableRow>
                 ) : !entries || entries.length === 0 ? (
                   <TableRow>
                     <TableCell

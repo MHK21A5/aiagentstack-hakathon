@@ -78,7 +78,9 @@ Expected response from `/health` and `/api/v1/health`:
 ### Create a Contract via Swagger UI
 1. Start the server and open `http://127.0.0.1:8000/docs`.
 2. Expand **`POST /api/v1/contracts`** (`Contracts` tag) and click **Try it out**.
-3. Paste the example payload from [fixtures/contract_create.json](../fixtures/contract_create.json) and click **Execute**:
+3. Copy and paste the example payload below and click **Execute**:
+
+#### Copy example JSON for Swagger
 
 ```json
 {

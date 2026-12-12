@@ -1,6 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { POLL_INTERVAL_MS, apiClient } from './client'
-import type { ApproveRequest } from './types'
+import {
+  POLL_INTERVAL_MS,
+  apiClient,
+  isEndpointUnavailableError,
+} from './client'
+import type { ApproveRequest, ContractCreatePayload } from './types'
 
 export const apiKeys = {
   contract: ['agentshield', 'contract'] as const,
@@ -14,6 +18,18 @@ export function useContractQuery() {
     queryFn: () => apiClient.getContract(),
     refetchInterval: POLL_INTERVAL_MS,
     staleTime: POLL_INTERVAL_MS * 2,
+  })
+}
+
+export function useCreateContractMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: ContractCreatePayload) =>
+      apiClient.createContract(payload),
+    onSuccess: (data) => {
+      queryClient.setQueryData(apiKeys.contract, data)
+      queryClient.invalidateQueries({ queryKey: apiKeys.contract })
+    },
   })
 }
 
@@ -57,6 +73,8 @@ export function useApprovalsQuery() {
     queryFn: () => apiClient.getApprovals(),
     refetchInterval: POLL_INTERVAL_MS,
     staleTime: POLL_INTERVAL_MS * 2,
+    retry: (failureCount, err) =>
+      !isEndpointUnavailableError(err) && failureCount < 2,
   })
 }
 
@@ -90,5 +108,7 @@ export function useAuditQuery() {
     queryFn: () => apiClient.getAuditLog(),
     refetchInterval: POLL_INTERVAL_MS,
     staleTime: POLL_INTERVAL_MS * 2,
+    retry: (failureCount, err) =>
+      !isEndpointUnavailableError(err) && failureCount < 2,
   })
 }

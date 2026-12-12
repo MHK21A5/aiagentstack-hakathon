@@ -1,11 +1,13 @@
 import { fixtureTransport } from './fixtures'
 import type {
+  ActionRequest,
   ActionState,
   ApprovalAction,
   ApprovalResponse,
   ApproveRequest,
   ApproveResponse,
   AuditEntry,
+  ContractCreatePayload,
   ContractInfo,
   ContractResponse,
   ErrorResponse,
@@ -17,25 +19,55 @@ export const API_BASE_URL = rawApiUrl ? rawApiUrl.replace(/\/+$/, '') : ''
 export const TRANSPORT_MODE: TransportMode = API_BASE_URL ? 'real' : 'fixture'
 export const POLL_INTERVAL_MS = 3000
 
-function formatApiError(status: number, bodyText: string): string {
-  if (!bodyText) return `API error ${status}`
+export class ApiError extends Error {
+  readonly status: number
+  readonly code?: string
+
+  constructor(status: number, message: string, code?: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.code = code
+  }
+}
+
+export function isEndpointUnavailableError(err: unknown): boolean {
+  return err instanceof ApiError && (err.status === 404 || err.status === 405)
+}
+
+export function buildApiUrl(v1Path: string): string {
+  const normalizedPath = v1Path.startsWith('/') ? v1Path : `/${v1Path}`
+  if (API_BASE_URL.endsWith('/api')) {
+    return `${API_BASE_URL}${normalizedPath}`
+  }
+  return `${API_BASE_URL}/api${normalizedPath}`
+}
+
+function parseApiError(
+  status: number,
+  bodyText: string
+): { message: string; code?: string } {
+  if (!bodyText) return { message: `API error ${status}` }
   try {
     const parsed = JSON.parse(bodyText) as Partial<ErrorResponse>
     if (parsed?.error?.code && parsed?.error?.message) {
       const fieldSuffix = parsed.error.field ? ` (${parsed.error.field})` : ''
-      return `[${parsed.error.code}]${fieldSuffix} ${parsed.error.message}`
+      return {
+        message: `[${parsed.error.code}]${fieldSuffix} ${parsed.error.message}`,
+        code: parsed.error.code,
+      }
     }
   } catch {
     // Fall back to raw text when response is not an ErrorResponse JSON envelope
   }
-  return `API error ${status}: ${bodyText}`
+  return { message: `API error ${status}: ${bodyText}` }
 }
 
 async function requestJson<T>(
-  path: string,
+  v1Path: string,
   init?: RequestInit
 ): Promise<{ status: number; data: T }> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(buildApiUrl(v1Path), {
     ...init,
     headers: {
       'Content-Type': 'application/json',
@@ -45,7 +77,8 @@ async function requestJson<T>(
 
   if (!response.ok) {
     const text = await response.text().catch(() => '')
-    throw new Error(formatApiError(response.status, text))
+    const { message, code } = parseApiError(response.status, text)
+    throw new ApiError(response.status, message, code)
   }
 
   if (response.status === 204) {
@@ -56,15 +89,26 @@ async function requestJson<T>(
   return { status: response.status, data }
 }
 
+function formatContractTarget(action?: Partial<ActionRequest>): string {
+  const rawTarget = action?.target?.trim()
+  if (!rawTarget) return '—'
+  const deploymentName = rawTarget.startsWith('deployment/')
+    ? rawTarget.slice('deployment/'.length).trim()
+    : rawTarget
+  if (!deploymentName) return '—'
+  const namespace = action?.namespace?.trim()
+  return namespace ? `${namespace}/${deploymentName}` : deploymentName
+}
+
 function mapContractResponseToInfo(c: ContractResponse): ContractInfo {
   const replicasParam =
-    typeof c.action.parameters?.replicas === 'number'
+    typeof c.action?.parameters?.replicas === 'number'
       ? c.action.parameters.replicas
       : 1
   return {
     id: c.contract_id,
-    target: `${c.action.namespace}/${c.action.target}`,
-    tools: [c.action.action],
+    target: formatContractTarget(c.action),
+    tools: c.action?.action ? [c.action.action] : [],
     replicas: {
       min: 1,
       max: Math.max(3, replicasParam),
@@ -75,49 +119,17 @@ function mapContractResponseToInfo(c: ContractResponse): ContractInfo {
       Math.round(c.constraints.expires_in_seconds / 60)
     ),
     status: c.status,
-    runState:
-      c.status === 'ACTIVE'
-        ? 'RUNNING'
-        : c.status === 'REVOKED' || c.status === 'EXPIRED'
-          ? 'STOPPED'
-          : 'PAUSED',
+    runState: 'NOT_STARTED',
     expiresAt: c.expires_at,
     confirmed: c.status === 'ACTIVE',
   }
 }
 
-function mapContractToApprovalAction(c: ContractResponse): ApprovalAction {
-  return {
-    id: c.contract_id,
-    tool: c.action.action,
-    normalizedArgs: {
-      namespace: c.action.namespace,
-      target: c.action.target,
-      ...c.action.parameters,
-    },
-    riskText: `Agent ${c.agent.agent_name} (${c.agent.agent_id}) requested ${c.action.action} on ${c.action.namespace}/${c.action.target} (max executions: ${c.constraints.max_executions}).`,
-    deadline: c.expires_at,
-    action_digest: c.digest,
-    version: c.version,
-    state:
-      c.status === 'PENDING_APPROVAL'
-        ? 'REVIEW'
-        : c.status === 'ACTIVE'
-          ? 'APPROVED'
-          : c.status === 'DRAFT'
-            ? 'NOT_STARTED'
-            : c.status,
-    decision: c.policy_decision,
-    reasonCode:
-      c.policy_decision === 'REVIEW' ? 'APPROVAL_REQUIRED' : undefined,
-  }
-}
-
 const realTransport = {
-  async getContract(): Promise<ContractInfo> {
-    const { data } = await requestJson<ContractResponse[]>('/api/v1/contracts')
+  async getContract(): Promise<ContractInfo | null> {
+    const { data } = await requestJson<ContractResponse[]>('/v1/contracts')
     if (!Array.isArray(data) || data.length === 0) {
-      throw new Error('No contracts returned by /api/v1/contracts')
+      return null
     }
     const latest =
       data.find((c) => c.status === 'ACTIVE') ??
@@ -126,8 +138,16 @@ const realTransport = {
     return mapContractResponseToInfo(latest)
   },
 
+  async createContract(payload: ContractCreatePayload): Promise<ContractInfo> {
+    const { data } = await requestJson<ContractResponse>('/v1/contracts', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+    return mapContractResponseToInfo(data)
+  },
+
   async confirmContract(): Promise<ContractInfo> {
-    const { data } = await requestJson<ContractResponse[]>('/api/v1/contracts')
+    const { data } = await requestJson<ContractResponse[]>('/v1/contracts')
     const pending = data.find((c) => c.status === 'PENDING_APPROVAL')
     if (!pending) {
       const active = data.find((c) => c.status === 'ACTIVE') ?? data[0]
@@ -137,7 +157,7 @@ const realTransport = {
       return mapContractResponseToInfo(active)
     }
 
-    await requestJson<ApprovalResponse>('/api/v1/approvals', {
+    await requestJson<ApprovalResponse>('/v1/approvals', {
       method: 'POST',
       body: JSON.stringify({
         contract_id: pending.contract_id,
@@ -148,23 +168,20 @@ const realTransport = {
     })
 
     const { data: updated } = await requestJson<ContractResponse>(
-      `/api/v1/contracts/${encodeURIComponent(pending.contract_id)}`
+      `/v1/contracts/${encodeURIComponent(pending.contract_id)}`
     )
     return mapContractResponseToInfo(updated)
   },
 
   async revokeContract(): Promise<ContractInfo> {
-    const { data } = await requestJson<ContractInfo>(
-      '/api/v1/contracts/revoke',
-      {
-        method: 'POST',
-      }
-    )
+    const { data } = await requestJson<ContractInfo>('/v1/contracts/revoke', {
+      method: 'POST',
+    })
     return data
   },
 
   async startRun(objective: string): Promise<ContractInfo> {
-    const { data } = await requestJson<ContractInfo>('/api/v1/executions', {
+    const { data } = await requestJson<ContractInfo>('/v1/executions', {
       method: 'POST',
       body: JSON.stringify({ objective }),
     })
@@ -172,10 +189,8 @@ const realTransport = {
   },
 
   async getApprovals(): Promise<ApprovalAction[]> {
-    const { data } = await requestJson<ContractResponse[]>('/api/v1/contracts')
+    const { data } = await requestJson<ApprovalAction[]>('/v1/approvals')
     return data
-      .filter((c) => c.status === 'PENDING_APPROVAL')
-      .map(mapContractToApprovalAction)
   },
 
   async approveAction(
@@ -183,7 +198,7 @@ const realTransport = {
     body: ApproveRequest
   ): Promise<ApproveResponse> {
     const { status, data } = await requestJson<Partial<ApprovalResponse>>(
-      '/api/v1/approvals',
+      '/v1/approvals',
       {
         method: 'POST',
         body: JSON.stringify({
@@ -219,7 +234,7 @@ const realTransport = {
     body: ApproveRequest
   ): Promise<{ id: string; state: ActionState }> {
     const { data } = await requestJson<Partial<ApprovalResponse>>(
-      '/api/v1/approvals',
+      '/v1/approvals',
       {
         method: 'POST',
         body: JSON.stringify({
@@ -237,7 +252,7 @@ const realTransport = {
   },
 
   async getAuditLog(): Promise<AuditEntry[]> {
-    const { data } = await requestJson<AuditEntry[]>('/api/v1/audit')
+    const { data } = await requestJson<AuditEntry[]>('/v1/audit')
     return data
   },
 }

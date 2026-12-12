@@ -11,6 +11,7 @@ import {
 import { toast } from 'sonner'
 import {
   formatReasonCode,
+  isEndpointUnavailableError,
   useApprovalsQuery,
   useApproveActionMutation,
   useContractQuery,
@@ -78,6 +79,7 @@ export function ApprovalsPage() {
     setPendingIds((prev) => ({ ...prev, [id]: value }))
   }
 
+  const isApprovalsUnavailable = isError && isEndpointUnavailableError(error)
   const isQueryStale = !isLoading && !isError && isStale && !isFetching
   const isContractRevoked = contract?.status === 'REVOKED'
   const isContractExpired =
@@ -215,7 +217,7 @@ export function ApprovalsPage() {
           </div>
         </div>
 
-        {isError && (
+        {isError && !isApprovalsUnavailable && (
           <Alert variant='destructive' className='mb-6'>
             <AlertTitle>Failed to load approvals</AlertTitle>
             <AlertDescription className='flex items-center justify-between gap-4'>
@@ -264,6 +266,19 @@ export function ApprovalsPage() {
               </Card>
             ))}
           </div>
+        ) : isApprovalsUnavailable ? (
+          <Card>
+            <CardContent className='flex flex-col items-center justify-center py-12 text-center'>
+              <AlertTriangle
+                className='mb-2 size-8 text-amber-600 dark:text-amber-400'
+                aria-hidden='true'
+              />
+              <p className='text-sm font-medium'>Not available on backend yet</p>
+              <p className='text-xs text-muted-foreground'>
+                Approvals list endpoint returned 404/405.
+              </p>
+            </CardContent>
+          </Card>
         ) : !approvals || approvals.length === 0 ? (
           <Card>
             <CardContent className='flex flex-col items-center justify-center py-12 text-center'>
