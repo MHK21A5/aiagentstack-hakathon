@@ -8,6 +8,7 @@ import {
 } from '@tanstack/react-query'
 import { RouterProvider, createRouter } from '@tanstack/react-router'
 import { toast } from 'sonner'
+import { isEndpointUnavailableError } from '@/lib/api'
 import { handleServerError } from '@/lib/handle-server-error'
 import { DirectionProvider } from './context/direction-provider'
 import { FontProvider } from './context/font-provider'
@@ -37,6 +38,9 @@ const queryClient = new QueryClient({
     },
     mutations: {
       onError: (error) => {
+        if (isEndpointUnavailableError(error)) {
+          return
+        }
         handleServerError(error)
 
         if (error instanceof AxiosError) {

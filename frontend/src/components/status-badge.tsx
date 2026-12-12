@@ -29,93 +29,99 @@ const STATUS_MAP: Record<StatusBadgeValue, StatusStyle> = {
     label: 'NOT_STARTED',
     icon: Clock,
     className:
-      'border-zinc-500/40 bg-zinc-500/15 text-zinc-700 dark:text-zinc-300',
+      'border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300',
   },
   PENDING: {
     label: 'PENDING',
     icon: Clock,
     className:
-      'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300',
+      'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400',
   },
   REVIEW: {
     label: 'REVIEW',
     icon: Clock,
     className:
-      'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300',
+      'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400',
+  },
+  WAITING_APPROVAL: {
+    label: 'WAITING_APPROVAL',
+    icon: Clock,
+    className:
+      'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400',
   },
   APPROVED: {
     label: 'APPROVED',
     icon: Check,
     className:
-      'border-sky-500/40 bg-sky-500/15 text-sky-800 dark:text-sky-300',
+      'border-sky-200 bg-sky-50 text-sky-700 dark:border-cyan-500/30 dark:bg-cyan-500/15 dark:text-cyan-400',
   },
   REJECTED: {
     label: 'REJECTED',
     icon: XCircle,
     className:
-      'border-red-500/40 bg-red-500/15 text-red-800 dark:text-red-300',
+      'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-400',
   },
   REVOKED: {
     label: 'REVOKED',
     icon: ShieldOff,
     className:
-      'border-red-500/40 bg-red-500/15 text-red-800 dark:text-red-300',
+      'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-400',
   },
   EXPIRED: {
     label: 'EXPIRED',
     icon: ShieldAlert,
     className:
-      'border-zinc-500/40 bg-zinc-500/15 text-zinc-700 dark:text-zinc-300',
+      'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-400',
   },
   RUNNING: {
     label: 'RUNNING',
     icon: Loader2,
     className:
-      'border-indigo-500/40 bg-indigo-500/15 text-indigo-800 dark:text-indigo-300',
+      'border-sky-200 bg-sky-50 text-sky-700 dark:border-cyan-500/30 dark:bg-cyan-500/15 dark:text-cyan-400',
     spin: true,
   },
   EXECUTING: {
     label: 'EXECUTING',
     icon: Loader2,
     className:
-      'border-indigo-500/40 bg-indigo-500/15 text-indigo-800 dark:text-indigo-300',
+      'border-sky-200 bg-sky-50 text-sky-700 dark:border-cyan-500/30 dark:bg-cyan-500/15 dark:text-cyan-400',
     spin: true,
   },
   SUCCEEDED: {
     label: 'SUCCEEDED',
     icon: CheckCircle2,
     className:
-      'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300',
+      'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-400',
   },
   FAILED: {
     label: 'FAILED',
     icon: XCircle,
     className:
-      'border-red-500/40 bg-red-500/15 text-red-800 dark:text-red-300',
+      'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-400',
   },
   BLOCKED: {
     label: 'BLOCKED',
     icon: Ban,
     className:
-      'border-red-500/40 bg-red-500/15 text-red-800 dark:text-red-300',
+      'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-400',
   },
   UNKNOWN: {
     label: 'UNKNOWN',
     icon: HelpCircle,
     className:
-      'border-zinc-500/40 bg-zinc-500/15 text-zinc-700 dark:text-zinc-300',
+      'border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300',
   },
   ALLOW: {
     label: 'ALLOW',
     icon: ShieldCheck,
     className:
-      'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300',
+      'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-400',
   },
   BLOCK: {
     label: 'BLOCK',
     icon: Ban,
     className:
-      'border-red-500/40 bg-red-500/15 text-red-800 dark:text-red-300',
+      'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-400',
   },
 }
 
@@ -131,7 +137,11 @@ export function StatusBadge({ status, className }: StatusBadgeProps) {
   return (
     <Badge
       variant='outline'
-      className={cn('gap-1.5 font-mono text-xs font-medium', config.className, className)}
+      className={cn(
+        'gap-1.5 font-mono text-xs font-medium',
+        config.className,
+        className
+      )}
       aria-label={`Status: ${config.label}`}
     >
       <Icon

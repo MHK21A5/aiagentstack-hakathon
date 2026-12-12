@@ -16,10 +16,14 @@ import { Route as errors500RouteImport } from './routes/(errors)/500'
 import { Route as errors404RouteImport } from './routes/(errors)/404'
 import { Route as errors403RouteImport } from './routes/(errors)/403'
 import { Route as errors401RouteImport } from './routes/(errors)/401'
+import { Route as AuthenticatedPolicyIndexRouteImport } from './routes/_authenticated/policy/index'
 import { Route as AuthenticatedControlIndexRouteImport } from './routes/_authenticated/control/index'
 import { Route as AuthenticatedContractIndexRouteImport } from './routes/_authenticated/contract/index'
+import { Route as AuthenticatedClusterIndexRouteImport } from './routes/_authenticated/cluster/index'
+import { Route as AuthenticatedBenchmarksIndexRouteImport } from './routes/_authenticated/benchmarks/index'
 import { Route as AuthenticatedAuditIndexRouteImport } from './routes/_authenticated/audit/index'
 import { Route as AuthenticatedApprovalsIndexRouteImport } from './routes/_authenticated/approvals/index'
+import { Route as AuthenticatedAlertsIndexRouteImport } from './routes/_authenticated/alerts/index'
 import { Route as AuthenticatedErrorsErrorRouteImport } from './routes/_authenticated/errors/$error'
 
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
@@ -56,6 +60,12 @@ const errors401Route = errors401RouteImport.update({
   path: '/401',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedPolicyIndexRoute =
+  AuthenticatedPolicyIndexRouteImport.update({
+    id: '/policy/',
+    path: '/policy/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedControlIndexRoute =
   AuthenticatedControlIndexRouteImport.update({
     id: '/control/',
@@ -68,6 +78,18 @@ const AuthenticatedContractIndexRoute =
     path: '/contract/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedClusterIndexRoute =
+  AuthenticatedClusterIndexRouteImport.update({
+    id: '/cluster/',
+    path: '/cluster/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedBenchmarksIndexRoute =
+  AuthenticatedBenchmarksIndexRouteImport.update({
+    id: '/benchmarks/',
+    path: '/benchmarks/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedAuditIndexRoute = AuthenticatedAuditIndexRouteImport.update({
   id: '/audit/',
   path: '/audit/',
@@ -77,6 +99,12 @@ const AuthenticatedApprovalsIndexRoute =
   AuthenticatedApprovalsIndexRouteImport.update({
     id: '/approvals/',
     path: '/approvals/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedAlertsIndexRoute =
+  AuthenticatedAlertsIndexRouteImport.update({
+    id: '/alerts/',
+    path: '/alerts/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedErrorsErrorRoute =
@@ -94,10 +122,14 @@ export interface FileRoutesByFullPath {
   '/500': typeof errors500Route
   '/503': typeof errors503Route
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
+  '/alerts/': typeof AuthenticatedAlertsIndexRoute
   '/approvals/': typeof AuthenticatedApprovalsIndexRoute
   '/audit/': typeof AuthenticatedAuditIndexRoute
+  '/benchmarks/': typeof AuthenticatedBenchmarksIndexRoute
+  '/cluster/': typeof AuthenticatedClusterIndexRoute
   '/contract/': typeof AuthenticatedContractIndexRoute
   '/control/': typeof AuthenticatedControlIndexRoute
+  '/policy/': typeof AuthenticatedPolicyIndexRoute
 }
 export interface FileRoutesByTo {
   '/401': typeof errors401Route
@@ -107,10 +139,14 @@ export interface FileRoutesByTo {
   '/503': typeof errors503Route
   '/': typeof AuthenticatedIndexRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
+  '/alerts': typeof AuthenticatedAlertsIndexRoute
   '/approvals': typeof AuthenticatedApprovalsIndexRoute
   '/audit': typeof AuthenticatedAuditIndexRoute
+  '/benchmarks': typeof AuthenticatedBenchmarksIndexRoute
+  '/cluster': typeof AuthenticatedClusterIndexRoute
   '/contract': typeof AuthenticatedContractIndexRoute
   '/control': typeof AuthenticatedControlIndexRoute
+  '/policy': typeof AuthenticatedPolicyIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -122,10 +158,14 @@ export interface FileRoutesById {
   '/(errors)/503': typeof errors503Route
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/errors/$error': typeof AuthenticatedErrorsErrorRoute
+  '/_authenticated/alerts/': typeof AuthenticatedAlertsIndexRoute
   '/_authenticated/approvals/': typeof AuthenticatedApprovalsIndexRoute
   '/_authenticated/audit/': typeof AuthenticatedAuditIndexRoute
+  '/_authenticated/benchmarks/': typeof AuthenticatedBenchmarksIndexRoute
+  '/_authenticated/cluster/': typeof AuthenticatedClusterIndexRoute
   '/_authenticated/contract/': typeof AuthenticatedContractIndexRoute
   '/_authenticated/control/': typeof AuthenticatedControlIndexRoute
+  '/_authenticated/policy/': typeof AuthenticatedPolicyIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -137,10 +177,14 @@ export interface FileRouteTypes {
     | '/500'
     | '/503'
     | '/errors/$error'
+    | '/alerts/'
     | '/approvals/'
     | '/audit/'
+    | '/benchmarks/'
+    | '/cluster/'
     | '/contract/'
     | '/control/'
+    | '/policy/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/401'
@@ -150,10 +194,14 @@ export interface FileRouteTypes {
     | '/503'
     | '/'
     | '/errors/$error'
+    | '/alerts'
     | '/approvals'
     | '/audit'
+    | '/benchmarks'
+    | '/cluster'
     | '/contract'
     | '/control'
+    | '/policy'
   id:
     | '__root__'
     | '/_authenticated'
@@ -164,10 +212,14 @@ export interface FileRouteTypes {
     | '/(errors)/503'
     | '/_authenticated/'
     | '/_authenticated/errors/$error'
+    | '/_authenticated/alerts/'
     | '/_authenticated/approvals/'
     | '/_authenticated/audit/'
+    | '/_authenticated/benchmarks/'
+    | '/_authenticated/cluster/'
     | '/_authenticated/contract/'
     | '/_authenticated/control/'
+    | '/_authenticated/policy/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -230,6 +282,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof errors401RouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authenticated/policy/': {
+      id: '/_authenticated/policy/'
+      path: '/policy'
+      fullPath: '/policy/'
+      preLoaderRoute: typeof AuthenticatedPolicyIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/control/': {
       id: '/_authenticated/control/'
       path: '/control'
@@ -242,6 +301,20 @@ declare module '@tanstack/react-router' {
       path: '/contract'
       fullPath: '/contract/'
       preLoaderRoute: typeof AuthenticatedContractIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/cluster/': {
+      id: '/_authenticated/cluster/'
+      path: '/cluster'
+      fullPath: '/cluster/'
+      preLoaderRoute: typeof AuthenticatedClusterIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/benchmarks/': {
+      id: '/_authenticated/benchmarks/'
+      path: '/benchmarks'
+      fullPath: '/benchmarks/'
+      preLoaderRoute: typeof AuthenticatedBenchmarksIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/audit/': {
@@ -258,6 +331,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedApprovalsIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/alerts/': {
+      id: '/_authenticated/alerts/'
+      path: '/alerts'
+      fullPath: '/alerts/'
+      preLoaderRoute: typeof AuthenticatedAlertsIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/errors/$error': {
       id: '/_authenticated/errors/$error'
       path: '/errors/$error'
@@ -271,19 +351,27 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedErrorsErrorRoute: typeof AuthenticatedErrorsErrorRoute
+  AuthenticatedAlertsIndexRoute: typeof AuthenticatedAlertsIndexRoute
   AuthenticatedApprovalsIndexRoute: typeof AuthenticatedApprovalsIndexRoute
   AuthenticatedAuditIndexRoute: typeof AuthenticatedAuditIndexRoute
+  AuthenticatedBenchmarksIndexRoute: typeof AuthenticatedBenchmarksIndexRoute
+  AuthenticatedClusterIndexRoute: typeof AuthenticatedClusterIndexRoute
   AuthenticatedContractIndexRoute: typeof AuthenticatedContractIndexRoute
   AuthenticatedControlIndexRoute: typeof AuthenticatedControlIndexRoute
+  AuthenticatedPolicyIndexRoute: typeof AuthenticatedPolicyIndexRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
   AuthenticatedErrorsErrorRoute: AuthenticatedErrorsErrorRoute,
+  AuthenticatedAlertsIndexRoute: AuthenticatedAlertsIndexRoute,
   AuthenticatedApprovalsIndexRoute: AuthenticatedApprovalsIndexRoute,
   AuthenticatedAuditIndexRoute: AuthenticatedAuditIndexRoute,
+  AuthenticatedBenchmarksIndexRoute: AuthenticatedBenchmarksIndexRoute,
+  AuthenticatedClusterIndexRoute: AuthenticatedClusterIndexRoute,
   AuthenticatedContractIndexRoute: AuthenticatedContractIndexRoute,
   AuthenticatedControlIndexRoute: AuthenticatedControlIndexRoute,
+  AuthenticatedPolicyIndexRoute: AuthenticatedPolicyIndexRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =

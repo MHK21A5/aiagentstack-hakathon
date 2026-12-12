@@ -15,6 +15,7 @@ type Team = {
 type BaseNavItem = {
   title: string
   badge?: string
+  badgeClassName?: string
   icon?: React.ElementType
 }
 
