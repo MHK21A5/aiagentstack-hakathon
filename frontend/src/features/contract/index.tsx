@@ -93,7 +93,7 @@ export function ContractPage() {
     const cleanDeployment = deployment.trim()
     const parsedReplicas = Math.max(1, Number.parseInt(maxReplicas, 10) || 3)
     const parsedDuration = Math.min(
-      86400,
+      1800,
       Math.max(1, Number.parseInt(durationSeconds, 10) || 1800)
     )
     const primaryAction = selectedTools[0] ?? 'scale_deployment'
@@ -288,7 +288,7 @@ export function ContractPage() {
                       id='contract-duration'
                       type='number'
                       min={1}
-                      max={86400}
+                      max={1800}
                       value={durationSeconds}
                       onChange={(e) => setDurationSeconds(e.target.value)}
                       required
