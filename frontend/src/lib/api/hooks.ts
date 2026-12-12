@@ -3,6 +3,7 @@ import {
   POLL_INTERVAL_MS,
   apiClient,
   isEndpointUnavailableError,
+  isGatewayUnreachableError,
 } from './client'
 import type { ApproveRequest, ContractCreatePayload } from './types'
 
@@ -10,6 +11,7 @@ export const apiKeys = {
   contract: ['agentshield', 'contract'] as const,
   approvals: ['agentshield', 'approvals'] as const,
   audit: ['agentshield', 'audit'] as const,
+  clusterDeployment: ['agentshield', 'cluster', 'deployment'] as const,
 }
 
 export function useContractQuery() {
@@ -110,5 +112,20 @@ export function useAuditQuery() {
     staleTime: POLL_INTERVAL_MS * 2,
     retry: (failureCount, err) =>
       !isEndpointUnavailableError(err) && failureCount < 2,
+  })
+}
+
+export const CLUSTER_POLL_INTERVAL_MS = 5000
+
+export function useClusterDeploymentQuery() {
+  return useQuery({
+    queryKey: apiKeys.clusterDeployment,
+    queryFn: () => apiClient.getClusterDeployment(),
+    refetchInterval: CLUSTER_POLL_INTERVAL_MS,
+    staleTime: CLUSTER_POLL_INTERVAL_MS,
+    retry: (failureCount, err) =>
+      !isGatewayUnreachableError(err) &&
+      !isEndpointUnavailableError(err) &&
+      failureCount < 2,
   })
 }

@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from pydantic import Field
 
 from app.api.v1.approvals import router as approvals_v1_router
+from app.api.v1.cluster import router as cluster_v1_router
 from app.api.v1.contracts import router as contracts_v1_router
 from app.db.database import ContractDatabase
 from app.schemas.v1.common import API_VERSION_V1, BaseContractModel
@@ -148,4 +149,5 @@ def health_check_v1() -> HealthResponse:
 
 v1_router.include_router(contracts_v1_router)
 v1_router.include_router(approvals_v1_router)
+v1_router.include_router(cluster_v1_router)
 app.include_router(v1_router)

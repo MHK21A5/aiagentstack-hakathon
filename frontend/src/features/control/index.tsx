@@ -15,7 +15,10 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
+  TRANSPORT_MODE,
   isEndpointUnavailableError,
+  isGatewayUnreachableError,
+  useClusterDeploymentQuery,
   useContractQuery,
   useRevokeContractMutation,
   useStartRunMutation,
@@ -187,6 +190,7 @@ export function ControlPage() {
   } = useContractQuery()
   const revokeMutation = useRevokeContractMutation()
   const startRunMutation = useStartRunMutation()
+  const clusterQuery = useClusterDeploymentQuery()
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [objective, setObjective] = useState('')
@@ -210,6 +214,8 @@ export function ControlPage() {
   const isStartRunUnavailable = isEndpointUnavailableError(
     startRunMutation.error
   )
+  const isClusterUnreachable =
+    clusterQuery.isError && isGatewayUnreachableError(clusterQuery.error)
 
   const handleRevoke = () => {
     revokeMutation.mutate(undefined, {
@@ -514,6 +520,103 @@ export function ControlPage() {
                   </Button>
                 </CardFooter>
               </form>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <div className='flex flex-wrap items-center justify-between gap-2'>
+                  <div>
+                    <CardTitle className='text-base'>Cluster (real)</CardTitle>
+                    <CardDescription>
+                      Live deployment state for{' '}
+                      <code className='font-mono'>demo/demo-app</code> polled every 5s.
+                    </CardDescription>
+                  </div>
+                  <div className='flex items-center gap-1.5'>
+                    {TRANSPORT_MODE === 'fixture' && (
+                      <Badge
+                        variant='outline'
+                        className='border-amber-500/40 bg-amber-500/15 font-mono text-xs text-amber-800 dark:text-amber-300'
+                      >
+                        FIXTURE
+                      </Badge>
+                    )}
+                    <Badge variant='secondary' className='font-mono text-xs'>
+                      Gateway read
+                    </Badge>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {clusterQuery.isLoading ? (
+                  <div className='space-y-2'>
+                    <Skeleton className='h-4 w-48' />
+                    <Skeleton className='h-4 w-64' />
+                  </div>
+                ) : isClusterUnreachable ? (
+                  <p className='rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200'>
+                    Gateway not reachable
+                  </p>
+                ) : clusterQuery.isError ? (
+                  <p className='text-xs text-destructive'>
+                    {clusterQuery.error instanceof Error
+                      ? clusterQuery.error.message
+                      : 'Failed to load cluster status'}
+                  </p>
+                ) : clusterQuery.data ? (
+                  <div className='space-y-3 text-xs'>
+                    <dl className='grid gap-3 sm:grid-cols-3'>
+                      <div className='rounded-md border p-2.5'>
+                        <dt className='text-muted-foreground'>Replicas (Ready / Desired)</dt>
+                        <dd className='mt-0.5 font-mono text-sm font-semibold'>
+                          {clusterQuery.data.ready_replicas ?? '—'} /{' '}
+                          {clusterQuery.data.desired_replicas ?? '—'}
+                        </dd>
+                      </div>
+                      <div className='rounded-md border p-2.5'>
+                        <dt className='text-muted-foreground'>Image</dt>
+                        <dd className='mt-0.5 truncate font-mono font-medium'>
+                          {clusterQuery.data.image ?? '—'}
+                        </dd>
+                      </div>
+                      <div className='rounded-md border p-2.5'>
+                        <dt className='text-muted-foreground'>Rollout Complete</dt>
+                        <dd className='mt-0.5 font-mono font-semibold'>
+                          {clusterQuery.data.rollout_complete === null ||
+                          clusterQuery.data.rollout_complete === undefined
+                            ? '—'
+                            : clusterQuery.data.rollout_complete
+                              ? 'true'
+                              : 'false'}
+                        </dd>
+                      </div>
+                    </dl>
+                    <div>
+                      <p className='mb-1.5 font-medium text-muted-foreground'>
+                        Pods ({clusterQuery.data.pods.length})
+                      </p>
+                      {clusterQuery.data.pods.length === 0 ? (
+                        <p className='text-muted-foreground'>No pods reported.</p>
+                      ) : (
+                        <div className='flex flex-wrap gap-2'>
+                          {clusterQuery.data.pods.map((pod) => (
+                            <Badge
+                              key={pod.name}
+                              variant='outline'
+                              className='gap-1.5 font-mono text-xs'
+                            >
+                              <span>{pod.name}</span>
+                              <span className='text-muted-foreground'>
+                                {pod.phase ?? 'Unknown'} · {pod.restarts}r
+                              </span>
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ) : null}
+              </CardContent>
             </Card>
           </div>
         )}

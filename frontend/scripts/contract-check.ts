@@ -67,6 +67,25 @@ export const HealthResponseSchema = z.object({
   api_version: z.literal('v1'),
 })
 
+export const PodSummarySchema = z.object({
+  name: z.string(),
+  phase: z.string().nullable(),
+  restarts: z.number().int(),
+})
+
+export const GetDeploymentResultSchema = z.object({
+  decision: z.enum(['ALLOW', 'BLOCK']),
+  reason_code: z.string(),
+  namespace: z.string().nullable().optional(),
+  deployment: z.string().nullable().optional(),
+  desired_replicas: z.number().int().nullable().optional(),
+  ready_replicas: z.number().int().nullable().optional(),
+  available_replicas: z.number().int().nullable().optional(),
+  image: z.string().nullable().optional(),
+  rollout_complete: z.boolean().nullable().optional(),
+  pods: z.array(PodSummarySchema),
+})
+
 interface CheckResult {
   endpoint: string
   status: 'PASS' | 'FAIL'
@@ -86,6 +105,7 @@ const baseUrl = rawBase.replace(/\/+$/, '')
 const checks: Array<{ path: string; schema: z.ZodTypeAny }> = [
   { path: '/api/v1/health', schema: HealthResponseSchema },
   { path: '/api/v1/contracts', schema: z.array(ContractResponseSchema) },
+  { path: '/api/v1/cluster/deployment', schema: GetDeploymentResultSchema },
 ]
 
 const results: CheckResult[] = []

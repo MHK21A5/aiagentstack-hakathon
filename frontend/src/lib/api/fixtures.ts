@@ -7,6 +7,7 @@ import type {
   ApproveRequest,
   ApproveResponse,
   AuditEntry,
+  ClusterDeploymentStatus,
   ContractCreatePayload,
   ContractInfo,
 } from './types'
@@ -284,5 +285,26 @@ export const fixtureTransport = {
 
   async getAuditLog(): Promise<AuditEntry[]> {
     return structuredClone(auditState)
+  },
+
+  async getClusterDeployment(): Promise<ClusterDeploymentStatus> {
+    return {
+      decision: 'ALLOW',
+      reason_code: 'FIXTURE',
+      namespace: 'demo',
+      deployment: 'demo-app',
+      desired_replicas: contractState.replicas.current,
+      ready_replicas: contractState.replicas.current,
+      available_replicas: contractState.replicas.current,
+      image: 'nginx:1.27-alpine',
+      rollout_complete: true,
+      pods: [
+        {
+          name: 'demo-app-fixture-01',
+          phase: 'Running',
+          restarts: 0,
+        },
+      ],
+    }
   },
 }

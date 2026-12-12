@@ -142,6 +142,25 @@ export interface ExecutionResponse {
   error?: ErrorDetail | null
 }
 
+export interface PodSummary {
+  name: string
+  phase: string | null
+  restarts: number
+}
+
+export interface ClusterDeploymentStatus {
+  decision: 'ALLOW' | 'BLOCK'
+  reason_code: string
+  namespace?: string | null
+  deployment?: string | null
+  desired_replicas?: number | null
+  ready_replicas?: number | null
+  available_replicas?: number | null
+  image?: string | null
+  rollout_complete?: boolean | null
+  pods: PodSummary[]
+}
+
 // UI view models (mapped from ContractResponse in real mode, or served by fixtures.ts)
 export interface ContractInfo {
   id: string

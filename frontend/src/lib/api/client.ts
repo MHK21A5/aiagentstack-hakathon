@@ -7,6 +7,7 @@ import type {
   ApproveRequest,
   ApproveResponse,
   AuditEntry,
+  ClusterDeploymentStatus,
   ContractCreatePayload,
   ContractInfo,
   ContractResponse,
@@ -33,6 +34,10 @@ export class ApiError extends Error {
 
 export function isEndpointUnavailableError(err: unknown): boolean {
   return err instanceof ApiError && (err.status === 404 || err.status === 405)
+}
+
+export function isGatewayUnreachableError(err: unknown): boolean {
+  return err instanceof ApiError && (err.status === 404 || err.status === 502)
 }
 
 export function buildApiUrl(v1Path: string): string {
@@ -253,6 +258,13 @@ const realTransport = {
 
   async getAuditLog(): Promise<AuditEntry[]> {
     const { data } = await requestJson<AuditEntry[]>('/v1/audit')
+    return data
+  },
+
+  async getClusterDeployment(): Promise<ClusterDeploymentStatus> {
+    const { data } = await requestJson<ClusterDeploymentStatus>(
+      '/v1/cluster/deployment'
+    )
     return data
   },
 }
