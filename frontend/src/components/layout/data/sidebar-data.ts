@@ -1,11 +1,18 @@
-import { FileCheck2, ScrollText, Shield, ShieldAlert } from 'lucide-react'
+import {
+  Activity,
+  FileCheck2,
+  ScrollText,
+  Server,
+  Shield,
+  ShieldAlert,
+} from 'lucide-react'
 import { type SidebarData } from '../types'
 
 export const sidebarData: SidebarData = {
   user: {
     name: 'Operator',
     email: 'operator@agentshield.local',
-    avatar: '/avatars/shadcn.jpg',
+    avatar: '',
   },
   teams: [
     {
@@ -19,12 +26,17 @@ export const sidebarData: SidebarData = {
       title: 'AgentShield',
       items: [
         {
-          title: 'Control',
+          title: 'Control Center',
           url: '/control',
           icon: Shield,
         },
         {
-          title: 'Contract',
+          title: 'Cluster & Pods',
+          url: '/cluster',
+          icon: Server,
+        },
+        {
+          title: 'Contracts',
           url: '/contract',
           icon: FileCheck2,
         },
@@ -34,9 +46,19 @@ export const sidebarData: SidebarData = {
           icon: ShieldAlert,
         },
         {
-          title: 'Audit',
+          title: 'Audit Trail',
           url: '/audit',
           icon: ScrollText,
+        },
+        {
+          title: 'MCP Gateway Policy',
+          url: '/policy',
+          icon: Shield,
+        },
+        {
+          title: 'Benchmarks (50-case)',
+          url: '/benchmarks',
+          icon: Activity,
         },
       ],
     },

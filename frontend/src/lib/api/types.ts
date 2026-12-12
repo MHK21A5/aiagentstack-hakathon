@@ -33,11 +33,13 @@ export type ActionState =
   | ExecutionStatus
   | ApprovalStatus
   | 'REVIEW'
+  | 'WAITING_APPROVAL'
   | 'EXECUTING'
 
 export type RunState =
   | 'NOT_STARTED'
   | 'PENDING'
+  | 'WAITING_APPROVAL'
   | 'RUNNING'
   | 'SUCCEEDED'
   | 'FAILED'

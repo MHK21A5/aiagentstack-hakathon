@@ -1,26 +1,40 @@
 import { useState } from 'react'
 import {
+  AlertOctagon,
   AlertTriangle,
+  Ban,
   CheckCircle2,
   FileCheck2,
   HelpCircle,
-  Layers,
+  Lock,
   PlusCircle,
   ShieldAlert,
+  ShieldCheck,
   ShieldOff,
-  Timer,
-  Wrench,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   TOOL_CATALOG,
+  isEndpointUnavailableError,
   useConfirmContractMutation,
   useContractQuery,
   useCreateContractMutation,
+  useRevokeContractMutation,
 } from '@/lib/api'
 import { AgentShieldHeader } from '@/components/agentshield-header'
 import { Main } from '@/components/layout/main'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -36,6 +50,28 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 
+const TOOL_DESCRIPTIONS: Record<
+  string,
+  { tier: 'ALLOW' | 'REVIEW'; description: string }
+> = {
+  get_deployment: {
+    tier: 'ALLOW',
+    description: 'Read deployment status & pod metadata',
+  },
+  read_logs: {
+    tier: 'ALLOW',
+    description: 'Fetch bounded redacted logs',
+  },
+  scale_deployment: {
+    tier: 'ALLOW',
+    description: 'Scale up to max replicas within contract',
+  },
+  restart_deployment: {
+    tier: 'REVIEW',
+    description: 'Requires operator approval before dispatch',
+  },
+}
+
 export function ContractPage() {
   const {
     data: contract,
@@ -48,6 +84,7 @@ export function ContractPage() {
   } = useContractQuery()
   const createMutation = useCreateContractMutation()
   const confirmMutation = useConfirmContractMutation()
+  const revokeMutation = useRevokeContractMutation()
 
   const [objective, setObjective] = useState('cpu_saturation_mitigation')
   const [namespace, setNamespace] = useState('demo')
@@ -57,9 +94,9 @@ export function ContractPage() {
   ])
   const [maxReplicas, setMaxReplicas] = useState('3')
   const [durationSeconds, setDurationSeconds] = useState('1800')
+  const [confirmOpen, setConfirmOpen] = useState(false)
 
   const isRevoked = contract?.status === 'REVOKED'
-  const isPendingApproval = contract?.status === 'PENDING_APPROVAL'
   const isExpired =
     contract?.status === 'EXPIRED' ||
     (contract?.expiresAt
@@ -73,11 +110,18 @@ export function ContractPage() {
     isLoading ||
     !contract ||
     isConfirmed ||
-    isPendingApproval ||
     confirmMutation.isPending ||
     isRevoked ||
     isExpired ||
     isUnknown
+
+  const canStop =
+    !isLoading &&
+    !!contract &&
+    !isRevoked &&
+    !isExpired &&
+    contract.runState !== 'STOPPED' &&
+    !revokeMutation.isPending
 
   const toggleTool = (tool: string) => {
     setSelectedTools((prev) =>
@@ -93,9 +137,12 @@ export function ContractPage() {
     e.preventDefault()
     const cleanNamespace = namespace.trim()
     const cleanDeployment = deployment.trim()
-    const parsedReplicas = Math.max(1, Number.parseInt(maxReplicas, 10) || 3)
+    const parsedReplicas = Math.min(
+      3,
+      Math.max(1, Number.parseInt(maxReplicas, 10) || 3)
+    )
     const parsedDuration = Math.min(
-      1800,
+      86400,
       Math.max(1, Number.parseInt(durationSeconds, 10) || 1800)
     )
     const primaryAction = selectedTools[0] ?? 'scale_deployment'
@@ -152,9 +199,28 @@ export function ContractPage() {
     })
   }
 
+  const handleRevoke = () => {
+    if (!contract) return
+    revokeMutation.mutate(contract.id, {
+      onSuccess: () => {
+        setConfirmOpen(false)
+        toast.warning('Contract revoked. In-flight work may still complete.')
+      },
+      onError: (err) => {
+        if (isEndpointUnavailableError(err)) {
+          setConfirmOpen(false)
+          return
+        }
+        toast.error(
+          err instanceof Error ? err.message : 'Failed to revoke contract'
+        )
+      },
+    })
+  }
+
   return (
     <>
-      <AgentShieldHeader title='Contract' />
+      <AgentShieldHeader title='Execution Contract' />
       <Main>
         <div className='mb-6 flex flex-wrap items-center justify-between gap-4'>
           <div>
@@ -162,18 +228,60 @@ export function ContractPage() {
               Execution Contract
             </h1>
             <p className='text-sm text-muted-foreground'>
-              Create a bounded execution contract or review and confirm the active scope.
+              Create a bounded delegation contract or review and confirm the
+              active gateway scope.
             </p>
           </div>
-          {showStale && (
-            <Badge
-              variant='outline'
-              className='gap-1.5 border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300'
-            >
-              <AlertTriangle className='size-3.5' aria-hidden='true' />
-              Stale data
-            </Badge>
-          )}
+          <div className='flex items-center gap-2'>
+            {showStale && (
+              <Badge
+                variant='outline'
+                className='gap-1.5 border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400'
+              >
+                <AlertTriangle className='size-3.5' aria-hidden='true' />
+                Stale data
+              </Badge>
+            )}
+            <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+              <AlertDialogTrigger asChild>
+                <Button
+                  variant='destructive'
+                  disabled={!canStop}
+                  className='gap-2 bg-rose-600 font-semibold text-white hover:bg-rose-700 dark:bg-red-600 dark:hover:bg-red-500'
+                >
+                  <AlertOctagon className='size-4' aria-hidden='true' />
+                  STOP / Revoke Contract
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>
+                    Revoke Execution Contract?
+                  </AlertDialogTitle>
+                  <AlertDialogDescription>
+                    Stopping the contract will block all new actions
+                    immediately.{' '}
+                    <strong>In-flight work may still complete.</strong> This
+                    action cannot be undone.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel disabled={revokeMutation.isPending}>
+                    Cancel
+                  </AlertDialogCancel>
+                  <AlertDialogAction
+                    onClick={handleRevoke}
+                    disabled={revokeMutation.isPending}
+                    className='bg-destructive text-destructive-foreground hover:bg-destructive/90'
+                  >
+                    {revokeMutation.isPending
+                      ? 'Revoking...'
+                      : 'Confirm STOP / Revoke'}
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </div>
         </div>
 
         {isError && (
@@ -191,7 +299,7 @@ export function ContractPage() {
         )}
 
         {isRevoked && (
-          <Alert variant='destructive' className='mb-6 max-w-2xl'>
+          <Alert variant='destructive' className='mb-6'>
             <ShieldOff className='size-4' aria-hidden='true' />
             <AlertTitle>Contract Revoked</AlertTitle>
             <AlertDescription>
@@ -201,7 +309,7 @@ export function ContractPage() {
         )}
 
         {!isRevoked && isExpired && (
-          <Alert variant='destructive' className='mb-6 max-w-2xl'>
+          <Alert variant='destructive' className='mb-6'>
             <ShieldAlert className='size-4' aria-hidden='true' />
             <AlertTitle>Contract Expired</AlertTitle>
             <AlertDescription>
@@ -211,7 +319,7 @@ export function ContractPage() {
         )}
 
         {isUnknown && (
-          <Alert className='mb-6 max-w-2xl'>
+          <Alert className='mb-6'>
             <HelpCircle className='size-4' aria-hidden='true' />
             <AlertTitle>Contract State Unknown</AlertTitle>
             <AlertDescription>
@@ -221,12 +329,16 @@ export function ContractPage() {
         )}
 
         <div className='grid gap-6 lg:grid-cols-2'>
+          {/* Left Card: Create Bounded Contract */}
           <Card>
             <form onSubmit={handleCreate}>
               <CardHeader>
                 <CardTitle className='flex items-center gap-2'>
-                  <PlusCircle className='size-5' aria-hidden='true' />
-                  <span>Create Contract</span>
+                  <PlusCircle
+                    className='size-5 text-emerald-700 dark:text-emerald-400'
+                    aria-hidden='true'
+                  />
+                  <span>Create Bounded Contract</span>
                 </CardTitle>
                 <CardDescription>
                   Submit a scoped contract proposal to{' '}
@@ -242,6 +354,7 @@ export function ContractPage() {
                     value={objective}
                     onChange={(e) => setObjective(e.target.value)}
                     placeholder='cpu_saturation_mitigation'
+                    className='font-mono text-sm'
                     required
                   />
                 </div>
@@ -254,6 +367,7 @@ export function ContractPage() {
                       value={namespace}
                       onChange={(e) => setNamespace(e.target.value)}
                       placeholder='demo'
+                      className='font-mono text-sm'
                       required
                     />
                   </div>
@@ -264,6 +378,7 @@ export function ContractPage() {
                       value={deployment}
                       onChange={(e) => setDeployment(e.target.value)}
                       placeholder='demo-app'
+                      className='font-mono text-sm'
                       required
                     />
                   </div>
@@ -271,14 +386,17 @@ export function ContractPage() {
 
                 <div className='grid gap-4 sm:grid-cols-2'>
                   <div className='space-y-1.5'>
-                    <Label htmlFor='contract-replicas'>Max Replicas</Label>
+                    <Label htmlFor='contract-replicas'>
+                      Max Replicas (1–3)
+                    </Label>
                     <Input
                       id='contract-replicas'
                       type='number'
                       min={1}
-                      max={20}
+                      max={3}
                       value={maxReplicas}
                       onChange={(e) => setMaxReplicas(e.target.value)}
+                      className='font-mono text-sm'
                       required
                     />
                   </div>
@@ -290,34 +408,99 @@ export function ContractPage() {
                       id='contract-duration'
                       type='number'
                       min={1}
-                      max={1800}
+                      max={86400}
                       value={durationSeconds}
                       onChange={(e) => setDurationSeconds(e.target.value)}
+                      className='font-mono text-sm'
                       required
                     />
                   </div>
                 </div>
 
                 <div className='space-y-2'>
-                  <Label>Allowed Tools</Label>
+                  <div>
+                    <Label>Tool Authorization Matrix</Label>
+                    <p className='text-xs text-muted-foreground'>
+                      Direct execution (ALLOW) vs operator verification (REVIEW)
+                    </p>
+                  </div>
                   <div className='grid gap-2 sm:grid-cols-2'>
                     {TOOL_CATALOG.map((tool) => {
                       const checked = selectedTools.includes(tool)
+                      const meta = TOOL_DESCRIPTIONS[tool] ?? {
+                        tier: 'ALLOW' as const,
+                        description: 'Scoped gateway tool',
+                      }
+                      const isReview = meta.tier === 'REVIEW'
+                      const cardClasses = isReview
+                        ? checked
+                          ? 'border-amber-300 bg-amber-50/90 dark:border-amber-500/40 dark:bg-amber-500/10'
+                          : 'border-amber-200 bg-amber-50/50 dark:border-amber-500/30 dark:bg-amber-500/5'
+                        : checked
+                          ? 'border-emerald-300 bg-emerald-50/60 dark:border-emerald-500/40 dark:bg-emerald-950/20'
+                          : 'border-slate-200 bg-slate-50/90 dark:border-[#1E293B] dark:bg-[#070B14]'
                       return (
                         <label
                           key={tool}
                           htmlFor={tool}
-                          className='flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs'
+                          className={`flex cursor-pointer items-start gap-2.5 rounded-md border p-2.5 text-xs ${cardClasses}`}
                         >
                           <Checkbox
                             id={tool}
                             checked={checked}
                             onCheckedChange={() => toggleTool(tool)}
+                            className='mt-0.5'
                           />
-                          <span className='font-mono'>{tool}</span>
+                          <div className='min-w-0 flex-1 space-y-0.5'>
+                            <div className='flex items-center justify-between gap-1.5'>
+                              <span className='font-mono font-bold text-slate-900 dark:text-slate-100'>
+                                {tool}
+                              </span>
+                              <Badge
+                                variant='outline'
+                                className={
+                                  isReview
+                                    ? 'border-amber-300 bg-amber-50 font-mono text-[10px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400'
+                                    : 'border-emerald-200 bg-emerald-50 font-mono text-[10px] text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-400'
+                                }
+                              >
+                                {meta.tier}
+                              </Badge>
+                            </div>
+                            <p className='text-[11px] text-slate-600 dark:text-slate-400'>
+                              {meta.description}
+                            </p>
+                          </div>
                         </label>
                       )
                     })}
+                  </div>
+
+                  <div className='space-y-1.5 pt-1'>
+                    <p className='text-[11px] font-medium text-muted-foreground'>
+                      Blocked Actions (Implicit Hard Deny)
+                    </p>
+                    <div className='flex flex-wrap gap-2'>
+                      {[
+                        'get_secrets',
+                        'delete_deployment',
+                        'any outside namespace',
+                      ].map((blocked) => (
+                        <div
+                          key={blocked}
+                          className='inline-flex items-center gap-2 whitespace-nowrap rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1.5 font-mono text-[11px] text-rose-700 dark:border-rose-500/25 dark:bg-rose-500/5 dark:text-slate-300'
+                        >
+                          <span>{blocked}</span>
+                          <span className='inline-flex items-center gap-0.5 text-[10px] font-semibold text-rose-700 dark:text-rose-400'>
+                            <Ban
+                              className='size-3 shrink-0'
+                              aria-hidden='true'
+                            />
+                            BLOCK
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 </div>
               </CardContent>
@@ -330,13 +513,18 @@ export function ContractPage() {
                     !namespace.trim() ||
                     !deployment.trim()
                   }
+                  className='w-full gap-2 bg-emerald-600 font-semibold text-white shadow-sm hover:bg-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400'
                 >
-                  {createMutation.isPending ? 'Creating...' : 'Create contract'}
+                  <ShieldCheck className='size-4' aria-hidden='true' />
+                  {createMutation.isPending
+                    ? 'Proposing & Validating...'
+                    : 'Propose & Validate Contract'}
                 </Button>
               </CardFooter>
             </form>
           </Card>
 
+          {/* Right Card: Contract Scope & Cryptographic Guardrails */}
           {!isLoading && !isError && !contract ? (
             <Card>
               <CardContent className='flex flex-col items-center justify-center py-12 text-center'>
@@ -351,20 +539,35 @@ export function ContractPage() {
               </CardContent>
             </Card>
           ) : (
-            <Card>
+            <Card className='flex flex-col'>
               <CardHeader>
-                <div className='flex items-center justify-between gap-2'>
+                <div className='flex flex-wrap items-center justify-between gap-2'>
                   <CardTitle className='flex items-center gap-2'>
-                    <FileCheck2 className='size-5' aria-hidden='true' />
-                    <span>Contract Scope</span>
+                    <FileCheck2
+                      className='size-5 text-emerald-700 dark:text-emerald-400'
+                      aria-hidden='true'
+                    />
+                    <span>Contract Scope &amp; Cryptographic Guardrails</span>
                   </CardTitle>
-                  {isConfirmed && (
+                  {contract && (
                     <Badge
                       variant='outline'
-                      className='gap-1.5 border-emerald-500/40 bg-emerald-500/15 font-mono text-xs text-emerald-800 dark:text-emerald-300'
+                      className={
+                        isRevoked || isExpired
+                          ? 'gap-1.5 border-rose-200 bg-rose-50 font-mono text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-400'
+                          : isConfirmed
+                            ? 'gap-1.5 border-emerald-200 bg-emerald-50 font-mono text-xs text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-400'
+                            : 'gap-1.5 border-amber-300 bg-amber-50 font-mono text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400'
+                      }
                     >
                       <CheckCircle2 className='size-3.5' aria-hidden='true' />
-                      CONFIRMED
+                      {isRevoked
+                        ? 'REVOKED'
+                        : isExpired
+                          ? 'EXPIRED'
+                          : isConfirmed
+                            ? 'CONFIRMED / ACTIVE'
+                            : contract.status}
                     </Badge>
                   )}
                 </div>
@@ -389,64 +592,109 @@ export function ContractPage() {
                 </CardDescription>
               </CardHeader>
 
-              <CardContent className='space-y-4'>
+              <CardContent className='flex-1 space-y-4'>
                 {isLoading ? (
                   <div className='space-y-3'>
-                    <Skeleton className='h-5 w-48' />
-                    <Skeleton className='h-5 w-64' />
-                    <Skeleton className='h-5 w-40' />
-                    <Skeleton className='h-5 w-36' />
+                    <Skeleton className='h-20 w-full' />
+                    <Skeleton className='h-36 w-full' />
                   </div>
                 ) : contract ? (
-                  <dl className='grid gap-4 sm:grid-cols-2'>
-                    <div className='space-y-1 rounded-md border p-3'>
-                      <dt className='text-xs font-medium text-muted-foreground'>
-                        Target
-                      </dt>
-                      <dd className='font-mono text-sm font-semibold'>
-                        {contract.target || '—'}
-                      </dd>
+                  <>
+                    <div className='rounded-md border border-slate-200 bg-slate-100/90 p-3.5 text-slate-900 dark:border-[#1E293B] dark:bg-[#070B14] dark:text-slate-100'>
+                      <p className='mb-1 text-xs font-semibold'>
+                        Human-Readable Policy Summary
+                      </p>
+                      <p className='text-xs leading-relaxed text-slate-700 dark:text-slate-300'>
+                        The agent is authorized to operate on{' '}
+                        <code className='font-mono font-semibold text-emerald-700 dark:text-emerald-400'>
+                          {contract.target || '—'}
+                        </code>{' '}
+                        within replica bounds{' '}
+                        <code className='font-mono font-semibold'>
+                          {contract.replicas.min}–{contract.replicas.max}
+                        </code>{' '}
+                        for{' '}
+                        <code className='font-mono font-semibold'>
+                          {contract.durationMinutes} min
+                        </code>{' '}
+                        using{' '}
+                        <code className='font-mono font-semibold text-sky-700 dark:text-cyan-400'>
+                          {contract.tools.join(', ') || '—'}
+                        </code>
+                        . All unauthorized tools and outside namespaces are
+                        blocked with zero adapter calls.
+                      </p>
                     </div>
 
-                    <div className='space-y-1 rounded-md border p-3'>
-                      <dt className='flex items-center gap-1.5 text-xs font-medium text-muted-foreground'>
-                        <Timer className='size-3.5' aria-hidden='true' />
-                        Duration
-                      </dt>
-                      <dd className='font-mono text-sm font-semibold'>
-                        {contract.durationMinutes} min
-                      </dd>
+                    <div className='rounded-md border border-slate-200 bg-slate-100/90 p-3.5 text-slate-900 dark:border-[#1E293B] dark:bg-[#070B14] dark:text-slate-100'>
+                      <p className='mb-2.5 text-xs font-semibold'>
+                        Immutable Hard Limits
+                      </p>
+                      <dl className='divide-y divide-slate-200 text-xs dark:divide-slate-800'>
+                        <div className='flex items-center justify-between py-2'>
+                          <dt className='text-muted-foreground'>
+                            Target Scope
+                          </dt>
+                          <dd className='font-mono font-semibold'>
+                            {contract.target || '—'}
+                          </dd>
+                        </div>
+                        <div className='flex items-center justify-between py-2'>
+                          <dt className='text-muted-foreground'>Duration</dt>
+                          <dd className='font-mono font-semibold'>
+                            {contract.durationMinutes} min
+                          </dd>
+                        </div>
+                        <div className='flex items-center justify-between py-2'>
+                          <dt className='text-muted-foreground'>
+                            Replica Bounds
+                          </dt>
+                          <dd className='font-mono font-semibold'>
+                            {contract.replicas.min} to {contract.replicas.max}{' '}
+                            replicas (current: {contract.replicas.current})
+                          </dd>
+                        </div>
+                        <div className='flex items-center justify-between gap-2 py-2'>
+                          <dt className='text-muted-foreground'>
+                            Allowed Tools
+                          </dt>
+                          <dd className='flex flex-wrap justify-end gap-1'>
+                            {contract.tools.map((tool) => (
+                              <Badge
+                                key={tool}
+                                variant='outline'
+                                className='border-emerald-200 bg-emerald-50 font-mono text-[11px] text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-400'
+                              >
+                                {tool}
+                              </Badge>
+                            ))}
+                          </dd>
+                        </div>
+                        <div className='flex items-center justify-between gap-2 py-2'>
+                          <dt className='text-muted-foreground'>
+                            Review Required
+                          </dt>
+                          <dd>
+                            <Badge
+                              variant='outline'
+                              className='border-amber-300 bg-amber-50 font-mono text-[11px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400'
+                            >
+                              restart_deployment
+                            </Badge>
+                          </dd>
+                        </div>
+                        <div className='flex items-center justify-between gap-2 pt-2'>
+                          <dt className='flex items-center gap-1 text-muted-foreground'>
+                            <Lock className='size-3' aria-hidden='true' />
+                            Authorization Bound
+                          </dt>
+                          <dd className='font-mono text-[11px] text-slate-700 dark:text-slate-300'>
+                            {contract.id}
+                          </dd>
+                        </div>
+                      </dl>
                     </div>
-
-                    <div className='space-y-1 rounded-md border p-3'>
-                      <dt className='flex items-center gap-1.5 text-xs font-medium text-muted-foreground'>
-                        <Layers className='size-3.5' aria-hidden='true' />
-                        Replicas
-                      </dt>
-                      <dd className='font-mono text-sm font-semibold'>
-                        {contract.replicas.min}-{contract.replicas.max}{' '}
-                        (current: {contract.replicas.current})
-                      </dd>
-                    </div>
-
-                    <div className='space-y-2 rounded-md border p-3 sm:col-span-2'>
-                      <dt className='flex items-center gap-1.5 text-xs font-medium text-muted-foreground'>
-                        <Wrench className='size-3.5' aria-hidden='true' />
-                        Allowed Tools
-                      </dt>
-                      <dd className='flex flex-wrap gap-1.5'>
-                        {contract.tools.map((tool) => (
-                          <Badge
-                            key={tool}
-                            variant='secondary'
-                            className='font-mono text-xs'
-                          >
-                            {tool}
-                          </Badge>
-                        ))}
-                      </dd>
-                    </div>
-                  </dl>
+                  </>
                 ) : null}
               </CardContent>
 
@@ -458,30 +706,25 @@ export function ContractPage() {
                       ? 'Contract has expired.'
                       : isUnknown
                         ? 'Contract status is UNKNOWN.'
-                          : isPendingApproval
-                            ? 'This contract is awaiting approval. An APPROVER or ADMIN must approve it on the Approvals page.'
                         : isConfirmed
-                          ? 'Contract confirmed and active.'
+                          ? 'Contract confirmed and active on gateway.'
                           : 'Confirm to lock this execution contract.'}
                 </span>
                 <Button
                   onClick={handleConfirm}
                   disabled={isDisabled}
                   aria-disabled={isDisabled}
+                  className={
+                    isConfirmed
+                      ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-400 dark:hover:bg-emerald-500/15'
+                      : 'bg-emerald-600 font-semibold text-white shadow-sm hover:bg-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400'
+                  }
                 >
                   {confirmMutation.isPending
                     ? 'Confirming...'
-                    : isRevoked
-                      ? 'Revoked'
-                      : isExpired
-                        ? 'Expired'
-                        : isUnknown
-                          ? 'Unknown'
-                          : isConfirmed
-                      ? 'Confirmed'
-                      : isPendingApproval
-                        ? 'Awaiting approval'
-                      : 'Confirm'}
+                    : isConfirmed
+                      ? 'Active / Confirmed'
+                      : 'Confirm Exact Contract Version'}
                 </Button>
               </CardFooter>
             </Card>
