@@ -1,3 +1,8 @@
+# LEGACY PROGRESS SNAPSHOT
+
+> Historical status notes only. Several original Compose, port, kubeconfig
+> mount, and fixture descriptions below predate the current merged project.
+
 # Developer C Progress & Readiness Review
 
 Evaluated against the `frontend` branch working tree (`docs/`, `frontend/`, `app/`, `gateway/`, `infra/`).

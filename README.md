@@ -1,6 +1,39 @@
 # AgentShield — Human in Command
 
-<<<<<<< HEAD
+## Current merged-project setup (authoritative)
+
+This section describes the current `app/`, `gateway/`, and `frontend/` tree.
+Older snapshots below are retained as **legacy** material and may describe
+earlier branches.
+
+### First run
+
+1. Start and reset the demo cluster using `infra/reset.ps1`.
+2. Generate both gateway kubeconfig files with
+   `.\infra\make-gateway-kubeconfig.ps1 -Hours 8`. Keep both generated files
+   local; the kubeconfig is mounted only in the gateway container.
+3. Copy `infra/.env.example` to `infra/.env`. Set the local values for
+   `GATEWAY_SHARED_SECRET`, `AGENTSHIELD_ADMIN_USERNAME`,
+   `AGENTSHIELD_ADMIN_PASSWORD`, and `AGENTSHIELD_CONTRACT_ID`; use
+   `AGENTSHIELD_EXECUTOR=gateway` for real execution.
+4. Start the stack with
+   `docker compose --env-file infra/.env -f infra/docker-compose.yml up --build -d`.
+   The Compose frontend is at `http://localhost:8081`; the backend is published
+   only on `127.0.0.1:8000`. Gateway ports are not host-published.
+5. Sign in with the bootstrapped ADMIN account, create a `demo/demo-app`
+   contract, approve it when policy returns REVIEW, then go to Control and
+   press **Execute Contract**. Approval records consent; it does not dispatch.
+
+The gateway MCP listener uses `AGENTSHIELD_CONTRACT_ID` as its process-level
+read authority. The browser execution path passes its stored contract ID to the
+backend, which calls the private gateway endpoint. The UI does not need to call
+an agent-facing MCP tool.
+
+For a pre-existing root-owned data volume, repair ownership inside the backend
+container as root with `chown -R 10001:10001 /app/data`.
+
+## Legacy frontend-branch snapshot (historical; not current run instructions)
+
 AgentShield is a bounded execution-contract, policy-gating, and human-in-the-loop control plane for autonomous Kubernetes operations.
 
 Operators confirm a scoped execution contract (target, allowed tools, replica bounds, and duration), monitor live runs, approve or reject sensitive mutations with digest and version checks, and inspect a chronological audit log.
@@ -146,7 +179,8 @@ All values below are **fake development values**. Never commit real secrets or `
 ## Credits
 
 UI based on [shadcn-admin](https://github.com/satnaing/shadcn-admin) by satnaing, [MIT License](LICENSE).
-=======
+## Legacy prototype README snapshot (historical; not current architecture)
+
 AgentShield includes a Control Center frontend and an experimental Python
 gateway boundary. The frontend runs with fixture data by default; no live
 backend is connected yet.
@@ -183,4 +217,4 @@ See [frontend documentation](frontend/README.md) for UI details and the
 [gateway handoff](docs/gateway-handoff.md) for the proposed backend interface,
 current limitations, and next steps. The gateway has no production provider,
 HTTP routes, MCP transport, or Kubernetes adapter yet.
->>>>>>> e04dd47aa529b464ef338c2eefc8c720f4b5dac2357cf8eeb19a354fc4226765
+### End of retained legacy snapshot

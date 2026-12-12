@@ -28,7 +28,7 @@ services:
       AGENTSHIELD_ADMIN_PASSWORD: ${AGENTSHIELD_ADMIN_PASSWORD:-}
       GATEWAY_SHARED_SECRET: ${GATEWAY_SHARED_SECRET:?Set GATEWAY_SHARED_SECRET, for example from --env-file .env.example}
       GATEWAY_INTERNAL_URL: ${GATEWAY_INTERNAL_URL:-http://gateway:9001}
-      AGENTSHIELD_EXECUTOR: ${AGENTSHIELD_EXECUTOR:-mock}
+      AGENTSHIELD_EXECUTOR: ${AGENTSHIELD_EXECUTOR:-gateway}
     volumes:
       - agentshield_data:/app/data
     depends_on:
@@ -53,7 +53,12 @@ services:
       AGENTSHIELD_CONTRACT_ID: ${AGENTSHIELD_CONTRACT_ID:?Set AGENTSHIELD_CONTRACT_ID}
       GATEWAY_KUBECONFIG: /run/secrets/gateway.kubeconfig
     volumes:
-      - ./gateway.container.kubeconfig:/run/secrets/gateway.kubeconfig:ro
+      - type: bind
+        source: ./gateway.container.kubeconfig
+        target: /run/secrets/gateway.kubeconfig
+        read_only: true
+        bind:
+          create_host_path: false
     extra_hosts:
       - "host.docker.internal:host-gateway"
     networks:

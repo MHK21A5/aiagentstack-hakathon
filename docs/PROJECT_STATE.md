@@ -1,5 +1,9 @@
 # AgentShield Project State Report
 
+> **LEGACY SNAPSHOT:** This report predates the merged frontend/backend/gateway
+> integration. Its architectural gaps, port numbers, and completion claims are
+> historical; use `docs/RUNBOOK.md` and the current source tree for run steps.
+
 Branch analyzed: `frontend` (local working tree with uncommitted frontend/docs edits).
 
 ---
