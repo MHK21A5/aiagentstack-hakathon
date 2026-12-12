@@ -1,5 +1,6 @@
 import {
   Activity,
+  BellRing,
   FileCheck2,
   ScrollText,
   Server,
@@ -34,6 +35,11 @@ export const sidebarData: SidebarData = {
           title: 'Cluster & Pods',
           url: '/cluster',
           icon: Server,
+        },
+        {
+          title: 'Alerts',
+          url: '/alerts',
+          icon: BellRing,
         },
         {
           title: 'Contracts',

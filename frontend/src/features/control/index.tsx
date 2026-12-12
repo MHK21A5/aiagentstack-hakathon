@@ -253,7 +253,20 @@ export function ControlPage() {
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [rejectTarget, setRejectTarget] = useState<ApprovalAction | null>(null)
-  const [objectiveInput, setObjectiveInput] = useState('')
+  const [objectiveInput, setObjectiveInput] = useState(() => {
+    try {
+      const queued = window.sessionStorage.getItem(
+        'agentshield.triage_objective'
+      )
+      if (queued) {
+        window.sessionStorage.removeItem('agentshield.triage_objective')
+        return queued
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return ''
+  })
   const [activeObjective, setActiveObjective] = useState<string | null>(null)
   const [thoughtLogs, setThoughtLogs] = useState<string[]>([])
   const inFlightRef = useRef<Set<string>>(new Set())
