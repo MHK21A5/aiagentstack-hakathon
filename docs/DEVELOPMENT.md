@@ -179,3 +179,47 @@ python -m app.mcp.server
   - `GET /api/v1/audit-logs` (supports `agent_id`, `contract_id`, `action_name`, `decision`, `start_time`, `end_time`, `limit`, `offset`)
   - `GET /api/v1/audit-logs/{event_id}`
 - **No action is executed in Step 5 or Step 6** (`"executed": false` in all `ALLOW`, `REVIEW`, and `BLOCK` responses).
+
+## 10. Execution adapter
+
+Select the execution adapter via `AGENTSHIELD_EXECUTOR`:
+- `gateway` (real executor): `GatewayExecutionAdapter`; backend execution is dispatched to the private gateway, which revalidates contract authority before cluster access.
+- `mock`: `LocalMockSandboxAdapter`; simulated only.
+
+## 11. End-to-End Kubernetes Execution Validation (Step 10)
+
+Cluster credentials and Kubernetes client code are confined to `gateway/`; the backend does not load kubeconfigs or connect directly to Kubernetes. The configured gateway policy scopes cluster operations to `demo/demo-app`.
+
+Run the isolated unit/regression suite (live Kubernetes test skipped by default):
+
+```powershell
+python -m pytest -v
+```
+
+Live cluster validation uses the gateway's `GATEWAY_KUBECONFIG`; the backend executor itself never needs cluster credentials.
+
+```powershell
+$env:AGENTSHIELD_RUN_LIVE_K8S_TESTS="true"
+python -m pytest -v tests/test_e2e_k8s_execution.py -k live_k8s
+```
+
+## 12. Production Security Configuration (Step 12)
+
+When `AGENTSHIELD_ENV=production`:
+- `AGENTSHIELD_JWT_SECRET` is mandatory and must be at least 32 bytes.
+- `AGENTSHIELD_JWT_EXPIRE_MINUTES` (when set) must be an integer in `1..1440`.
+- `AGENTSHIELD_ADMIN_PASSWORD` (if bootstrap env provisioning is enabled) must be at least 8 characters.
+- Interactive Swagger/OpenAPI routes (`/docs`, `/redoc`, `/openapi.json`) return `404` unless `AGENTSHIELD_ENABLE_DOCS=true`.
+- Unauthenticated network MCP transports (`sse`, `streamable-http`) are refused by `app.mcp.server`.
+- Optional HTTP hardening env vars:
+  - `AGENTSHIELD_MAX_REQUEST_BYTES`: max JSON request size in bytes (default `1048576`).
+  - `AGENTSHIELD_TRUSTED_HOSTS`: comma-separated allowed `Host` headers.
+  - `AGENTSHIELD_CORS_ORIGINS`: comma-separated allowed CORS origins.
+
+## 13. Cluster Read-Through Endpoint Security (Step 13)
+
+- `GET /api/v1/cluster/deployment` requires a valid Bearer JWT and holds RBAC role `ADMIN`, `APPROVER`, or `AUDITOR` (`AGENT` receives `403 FORBIDDEN` so self-registered agents cannot bypass contract/policy controls).
+- Successful `200` responses preserve the existing `ClusterDeploymentStatus` contract unchanged.
+- Gateway failures return HTTP `502` with a generic `ErrorResponse` (`EXECUTION_FAILED`, `"Cluster gateway is currently unreachable."`, `details: null`), keeping internal `gateway_url` and raw exception details out of client responses and audit metadata.
+
+

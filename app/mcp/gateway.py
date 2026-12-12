@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,7 @@ from app.schemas.v1.auth import UserResponse, UserRole
 from app.schemas.v1.common import AgentIdentity, PolicyDecision
 from app.schemas.v1.contracts import ContractConstraints, ContractCreate, ContractResponse
 from app.schemas.v1.executions import ExecutionStatus
+from app.services.audit_service import AuditService
 from app.services.contract_service import ContractService
 from app.services.execution_service import ExecutionService
 
@@ -39,6 +41,7 @@ class AgentShieldMCPGateway:
         self._database = database or ContractDatabase(db_path=db_path)
         self._database.init_db()
         self._contract_service = ContractService(database=self._database)
+        self._audit_service = AuditService(database=self._database)
         self._execution_service = ExecutionService(
             database=self._database,
             adapter=execution_adapter,
@@ -88,6 +91,43 @@ class AgentShieldMCPGateway:
         )
 
         if authenticated_agent is None and not dev_bypass_allowed:
+            id_pattern = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$")
+            action_pattern = re.compile(r"^[A-Za-z][A-Za-z0-9._:-]{0,127}$")
+            safe_agent_id = (
+                agent_id.strip()
+                if isinstance(agent_id, str) and id_pattern.fullmatch(agent_id.strip())
+                else "unauthenticated-stdio"
+            )
+            safe_requester = (
+                requested_by.strip()
+                if isinstance(requested_by, str) and id_pattern.fullmatch(requested_by.strip())
+                else "unauthenticated-stdio"
+            )
+            safe_action = (
+                action.strip()
+                if isinstance(action, str) and action_pattern.fullmatch(action.strip())
+                else None
+            )
+            denied_entry = self._audit_service.build_event(
+                event_type=AuditEventType.AUTHORIZATION_DENIED,
+                agent_id=safe_agent_id,
+                requested_by=safe_requester,
+                contract_id=None,
+                contract_version=None,
+                action_name=safe_action,
+                decision=PolicyDecision.BLOCK,
+                contract_status=None,
+                reason="Unauthenticated MCP stdio request blocked before contract creation.",
+                metadata={
+                    "source": "mcp_gateway",
+                    "requested_action": action,
+                    "target": target,
+                    "namespace": namespace,
+                    "authenticated": False,
+                    "auth_mode": "unauthenticated_stdio",
+                },
+            )
+            self._audit_service.record_event(denied_entry)
             return {
                 "decision": PolicyDecision.BLOCK.value,
                 "authorized": False,

@@ -20,8 +20,23 @@ from app.services.audit_service import AuditService
 from app.utils.security import create_access_token, hash_password, verify_password
 
 
+_DUMMY_PASSWORD_HASH = hash_password("AgentShieldTimingNormalization!2026")
+
+
 class AuthenticationError(Exception):
     """Raised when login credentials are invalid or an account is inactive."""
+
+
+class AgentIdClaimDeniedError(Exception):
+    """Raised when self-registration attempts to claim a foreign or custom agent_id."""
+
+
+class AgentIdConflictError(Exception):
+    """Raised when an agent_id is already assigned to another user."""
+
+    def __init__(self, agent_id: str) -> None:
+        self.agent_id = agent_id
+        super().__init__(f"Agent identity '{agent_id}' is already assigned to another user.")
 
 
 class UserAlreadyExistsError(Exception):
@@ -53,12 +68,35 @@ class AuthService:
 
     def register_user(self, payload: UserRegisterRequest) -> UserResponse:
         """Register a new user with the least-privileged AGENT role."""
+        expected_agent_id = f"agent-{payload.username}"
+        if payload.agent_id is not None and payload.agent_id != expected_agent_id:
+            now = datetime.now(timezone.utc)
+            audit_entry = self._audit_service.build_event(
+                event_type=AuditEventType.AUTHORIZATION_DENIED,
+                agent_id=expected_agent_id,
+                requested_by=payload.username,
+                contract_id=None,
+                contract_version=None,
+                action_name=None,
+                decision=None,
+                contract_status=None,
+                reason="Self-registration attempted to claim a custom or foreign agent_id.",
+                metadata={"claimed_agent_id": payload.agent_id},
+                timestamp=now,
+            )
+            self._audit_service.record_event(audit_entry)
+            raise AgentIdClaimDeniedError(
+                "Self-registration cannot assign an arbitrary agent_id."
+            )
+
         if self._database.get_user_by_username(payload.username) is not None:
+            raise UserAlreadyExistsError(payload.username)
+        if self._database.get_user_by_agent_id(expected_agent_id) is not None:
             raise UserAlreadyExistsError(payload.username)
 
         user_id = uuid4()
         now = datetime.now(timezone.utc)
-        bound_agent_id = payload.agent_id or f"agent-{payload.username}"
+        bound_agent_id = expected_agent_id
         password_hash = hash_password(payload.password)
 
         with self._database.atomic_transaction() as conn:
@@ -95,16 +133,18 @@ class AuthService:
         found = self._database.get_user_by_username(payload.username)
 
         if found is None:
+            # Run Argon2id verification against a dummy hash to normalize response timing.
+            verify_password(payload.password, _DUMMY_PASSWORD_HASH)
             self._record_failed_login(payload.username, "Unknown username.", now)
             raise AuthenticationError("Invalid username or password.")
 
         user, password_hash = found
-        if not user.is_active:
-            self._record_failed_login(payload.username, "Account is inactive.", now)
-            raise AuthenticationError("User account is inactive.")
-
         if not verify_password(payload.password, password_hash):
             self._record_failed_login(payload.username, "Invalid password.", now)
+            raise AuthenticationError("Invalid username or password.")
+
+        if not user.is_active:
+            self._record_failed_login(payload.username, "Account is inactive.", now)
             raise AuthenticationError("Invalid username or password.")
 
         token, expires_in = create_access_token(
@@ -180,6 +220,10 @@ class AuthService:
                 if payload.agent_id is not None
                 else existing.agent_id
             )
+            if new_agent_id is not None:
+                existing_owner = self._database.get_user_by_agent_id(new_agent_id)
+                if existing_owner is not None and existing_owner.user_id != target_user_id:
+                    raise AgentIdConflictError(new_agent_id)
             updated = self._database.update_user_role_in_tx(
                 conn,
                 user_id=target_user_id,
@@ -219,6 +263,10 @@ class AuthService:
         password = os.environ.get("AGENTSHIELD_ADMIN_PASSWORD")
         if not username or not password:
             return None
+        if len(password) < 8:
+            raise ValueError(
+                "AGENTSHIELD_ADMIN_PASSWORD must be at least 8 characters long."
+            )
 
         if self._database.get_user_by_username(username) is not None:
             return None

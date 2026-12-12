@@ -237,7 +237,8 @@ def test_sandbox_unavailable_and_timeout_unknown_not_retried(
         unavail_res = ExecutionResponse.model_validate(
             client.post("/api/v1/executions", json={"contract_id": c1["contract_id"]}, headers=headers).json()
         )
-        assert unavail_res.status == ExecutionStatus.BLOCKED
+        assert unavail_res.status == ExecutionStatus.FAILED
+        assert unavail_res.error is not None and unavail_res.error.code == ErrorCode.SANDBOX_UNAVAILABLE
 
         app.state.execution_adapter = TimeoutAdapter()
         unknown_res = ExecutionResponse.model_validate(

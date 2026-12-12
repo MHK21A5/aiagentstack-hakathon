@@ -6,6 +6,7 @@ from app.execution.base import (
     ExecutionTimeoutError,
     SandboxUnavailableError,
 )
+from app.execution.factory import create_execution_adapter
 from app.execution.sandbox import LocalMockSandboxAdapter
 
 __all__ = [
@@ -14,4 +15,5 @@ __all__ = [
     "ExecutionTimeoutError",
     "LocalMockSandboxAdapter",
     "SandboxUnavailableError",
+    "create_execution_adapter",
 ]

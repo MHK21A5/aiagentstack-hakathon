@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hmac
-import os
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
@@ -11,11 +10,11 @@ from app.api.deps import AuthorizationDeniedError, record_authorization_denied
 from app.db.database import ContractDatabase
 from app.execution.base import (
     ExecutionAdapter,
+    ExecutionAdapterResult,
     ExecutionTimeoutError,
     SandboxUnavailableError,
 )
-from app.execution.sandbox import LocalMockSandboxAdapter
-from app.execution.gateway_client import GatewayExecutionAdapter
+from app.execution.factory import create_execution_adapter
 from app.schemas.v1.approvals import ApprovalStatus
 from app.schemas.v1.audit import AuditEventType
 from app.schemas.v1.auth import UserResponse, UserRole
@@ -48,14 +47,15 @@ class ExecutionService:
         audit_service: AuditService | None = None,
     ) -> None:
         self._database = database
-        if adapter is not None:
-            self._adapter = adapter
-        elif os.environ.get("AGENTSHIELD_EXECUTOR", "mock").strip().lower() == "gateway":
-            self._adapter = GatewayExecutionAdapter.from_env()
-        else:
-            self._adapter = LocalMockSandboxAdapter()
+        self._adapter = adapter
         self._policy_evaluator = policy_evaluator or PolicyEvaluator()
         self._audit_service = audit_service or AuditService(database=database)
+
+    def _resolve_adapter(self) -> ExecutionAdapter:
+        """Lazily resolve the configured ExecutionAdapter when execution/recovery runs."""
+        if self._adapter is None:
+            self._adapter = create_execution_adapter()
+        return self._adapter
 
     def execute_contract(
         self,
@@ -169,24 +169,24 @@ class ExecutionService:
                     )
                     self._audit_service.record_event(blocked_audit, conn=conn)
                 else:
-                    running_claim = ExecutionResponse(
+                    pending_claim = ExecutionResponse(
                         execution_id=execution_id,
                         contract_id=contract.contract_id,
-                        status=ExecutionStatus.RUNNING,
+                        status=ExecutionStatus.PENDING,
                         result=None,
                         error=None,
                     )
                     self._database.insert_execution_in_tx(
                         conn,
-                        execution=running_claim,
+                        execution=pending_claim,
                         contract_version=contract.version,
                         digest=contract.digest,
                         agent_id=contract.agent.agent_id,
                         action_name=contract.action.action,
                         created_at=now,
                     )
-                    started_audit = self._audit_service.build_event(
-                        event_type=AuditEventType.EXECUTION_STARTED,
+                    requested_audit = self._audit_service.build_event(
+                        event_type=AuditEventType.EXECUTION_REQUESTED,
                         agent_id=contract.agent.agent_id,
                         requested_by=actor.username,
                         contract_id=contract.contract_id,
@@ -194,15 +194,15 @@ class ExecutionService:
                         action_name=contract.action.action,
                         decision=contract.policy_decision,
                         contract_status=contract.status,
-                        execution_status=ExecutionStatus.RUNNING,
-                        reason="Execution claimed and dispatched to isolated sandbox.",
+                        execution_status=ExecutionStatus.PENDING,
+                        reason="Execution request validated and claimed atomically.",
                         metadata={
                             "execution_id": str(execution_id),
                             **({"execution_note": execution_note} if execution_note else {}),
                         },
                         timestamp=now,
                     )
-                    self._audit_service.record_event(started_audit, conn=conn)
+                    self._audit_service.record_event(requested_audit, conn=conn)
                     claimed_contract = contract
 
         if denied_error is not None:
@@ -213,9 +213,41 @@ class ExecutionService:
 
         assert claimed_contract is not None
 
+        # Transition PENDING -> RUNNING atomically with EXECUTION_STARTED audit before dispatch
+        started_at = datetime.now(timezone.utc)
+        with self._database.atomic_transaction() as conn:
+            transitioned = self._database.transition_execution_status_in_tx(
+                conn,
+                execution_id=execution_id,
+                expected_status=ExecutionStatus.PENDING,
+                new_status=ExecutionStatus.RUNNING,
+                updated_at=started_at,
+            )
+            if not transitioned:
+                raise RuntimeError(f"Failed to transition execution '{execution_id}' to RUNNING.")
+            started_audit = self._audit_service.build_event(
+                event_type=AuditEventType.EXECUTION_STARTED,
+                agent_id=claimed_contract.agent.agent_id,
+                requested_by=claimed_requested_by,
+                contract_id=claimed_contract.contract_id,
+                contract_version=claimed_contract.version,
+                action_name=claimed_contract.action.action,
+                decision=claimed_contract.policy_decision,
+                contract_status=claimed_contract.status,
+                execution_status=ExecutionStatus.RUNNING,
+                reason="Execution claimed and dispatched to isolated sandbox.",
+                metadata={
+                    "execution_id": str(execution_id),
+                    **({"execution_note": execution_note} if execution_note else {}),
+                },
+                timestamp=started_at,
+            )
+            self._audit_service.record_event(started_audit, conn=conn)
+
         # Execute in isolated adapter outside the SQLite write lock
+        adapter = self._resolve_adapter()
         try:
-            adapter_result = self._adapter.execute(
+            adapter_result = adapter.execute(
                 claimed_contract,
                 execution_id=execution_id,
                 timeout_seconds=timeout_seconds,
@@ -224,10 +256,10 @@ class ExecutionService:
             final_result = adapter_result.result
             final_error = adapter_result.error
         except SandboxUnavailableError as exc:
-            final_status = ExecutionStatus.BLOCKED
+            final_status = ExecutionStatus.FAILED
             final_result = None
             final_error = ErrorDetail(
-                code=ErrorCode.EXECUTION_FAILED,
+                code=ErrorCode.SANDBOX_UNAVAILABLE,
                 message=str(exc),
             )
         except ExecutionTimeoutError as exc:
@@ -259,9 +291,22 @@ class ExecutionService:
         elif final_status == ExecutionStatus.BLOCKED:
             audit_type = AuditEventType.EXECUTION_BLOCKED
             audit_reason = final_error.message if final_error else "Execution blocked by sandbox."
+        elif final_status == ExecutionStatus.UNKNOWN:
+            audit_type = AuditEventType.EXECUTION_UNKNOWN
+            audit_reason = (
+                final_error.message
+                if final_error
+                else "Execution outcome is unknown and will not be retried automatically."
+            )
         else:
             audit_type = AuditEventType.EXECUTION_FAILED
             audit_reason = final_error.message if final_error else f"Execution ended with {final_status.value}."
+
+        workload_name = None
+        if final_result and "workload_name" in final_result:
+            workload_name = final_result["workload_name"]
+        elif final_error and final_error.details and "workload_name" in final_error.details:
+            workload_name = final_error.details["workload_name"]
 
         finished_at = datetime.now(timezone.utc)
         with self._database.atomic_transaction() as conn:
@@ -283,6 +328,7 @@ class ExecutionService:
                 reason=audit_reason,
                 metadata={
                     "execution_id": str(execution_id),
+                    **({"workload_name": workload_name} if workload_name else {}),
                     **({"execution_note": execution_note} if execution_note else {}),
                     **({"error_code": final_error.code.value} if final_error else {}),
                 },
@@ -419,3 +465,114 @@ class ExecutionService:
                 )
                 raise AuthorizationDeniedError("Agents can only view their own executions.")
         return execution
+
+    def reconcile_running_executions(
+        self,
+        *,
+        include_unknown: bool = False,
+    ) -> list[ExecutionResponse]:
+        """Safely reconcile interrupted PENDING/RUNNING (and optional UNKNOWN) executions."""
+        pending_or_running = self._database.list_incomplete_executions(
+            include_unknown=include_unknown
+        )
+        reconciled: list[ExecutionResponse] = []
+        inspector = getattr(self._resolve_adapter(), "inspect_workload", None) if pending_or_running else None
+
+        for current_exec in pending_or_running:
+            contract = self._database.get_contract(current_exec.contract_id)
+            if contract is None:
+                continue
+
+            outcome: ExecutionAdapterResult | None
+            if callable(inspector):
+                outcome = inspector(execution_id=current_exec.execution_id, contract=contract)
+                if outcome is None:
+                    # Workload is still actively running in Kubernetes
+                    continue
+            else:
+                outcome = ExecutionAdapterResult(
+                    status=ExecutionStatus.UNKNOWN,
+                    error=ErrorDetail(
+                        code=ErrorCode.EXECUTION_FAILED,
+                        message="Execution interrupted before completion and cannot be verified.",
+                    ),
+                )
+
+            final_status = outcome.status
+            # If an already-UNKNOWN execution is still uncertain, leave it unchanged
+            if (
+                current_exec.status == ExecutionStatus.UNKNOWN
+                and final_status == ExecutionStatus.UNKNOWN
+            ):
+                continue
+
+            final_response = ExecutionResponse(
+                execution_id=current_exec.execution_id,
+                contract_id=current_exec.contract_id,
+                status=final_status,
+                result=outcome.result,
+                error=outcome.error,
+            )
+            if final_status == ExecutionStatus.SUCCEEDED:
+                audit_type = AuditEventType.EXECUTION_SUCCEEDED
+                reason = "Interrupted execution reconciled as SUCCEEDED."
+            elif final_status == ExecutionStatus.UNKNOWN:
+                audit_type = AuditEventType.EXECUTION_UNKNOWN
+                reason = (
+                    outcome.error.message
+                    if outcome.error
+                    else "Interrupted execution outcome could not be established."
+                )
+            else:
+                audit_type = AuditEventType.EXECUTION_FAILED
+                reason = (
+                    outcome.error.message
+                    if outcome.error
+                    else f"Interrupted execution reconciled as {final_status.value}."
+                )
+
+            now = datetime.now(timezone.utc)
+            with self._database.atomic_transaction() as conn:
+                requested_by = (
+                    self._database.get_contract_requested_by_in_tx(conn, contract.contract_id)
+                    or "system-recovery"
+                )
+                updated = self._database.update_execution_outcome_in_tx(
+                    conn,
+                    execution=final_response,
+                    updated_at=now,
+                    expected_statuses=(
+                        ExecutionStatus.PENDING,
+                        ExecutionStatus.RUNNING,
+                        ExecutionStatus.UNKNOWN,
+                    ),
+                )
+                if not updated:
+                    continue
+                audit_entry = self._audit_service.build_event(
+                    event_type=audit_type,
+                    agent_id=contract.agent.agent_id,
+                    requested_by=requested_by,
+                    contract_id=contract.contract_id,
+                    contract_version=contract.version,
+                    action_name=contract.action.action,
+                    decision=contract.policy_decision,
+                    contract_status=contract.status,
+                    execution_status=final_status,
+                    reason=reason,
+                    metadata={
+                        "execution_id": str(current_exec.execution_id),
+                        "reconciled": True,
+                        "reconciled_from": current_exec.status.value,
+                        **(
+                            {"error_code": outcome.error.code.value}
+                            if outcome.error
+                            else {}
+                        ),
+                    },
+                    timestamp=now,
+                )
+                self._audit_service.record_event(audit_entry, conn=conn)
+            reconciled.append(final_response)
+
+        return reconciled

@@ -34,7 +34,6 @@ REVIEW_REQUIRED_ACTIONS: frozenset[str] = frozenset(
     }
 )
 
-
 @dataclass(frozen=True)
 class PolicyEvaluationResult:
     """Outcome of evaluating an action and its constraints against policy rules."""
@@ -86,12 +85,13 @@ class PolicyEvaluator:
         2. Allowlisted action with requires_approval=True -> REVIEW (status: PENDING_APPROVAL).
         3. Allowlisted action with requires_approval=False -> ALLOW (status: ACTIVE).
         """
-        if action.namespace != "demo" or action.target != "deployment/demo-app":
+        is_demo_target = action.namespace == "demo" and action.target == "deployment/demo-app"
+        if not is_demo_target:
             decision = PolicyDecision.BLOCK
             return PolicyEvaluationResult(
                 decision=decision,
                 initial_status=map_decision_to_contract_status(decision),
-                reason="Target is outside the permitted demo deployment.",
+                reason="Target is outside the permitted policy scope.",
             )
 
         if action.action not in self._allowed_actions:

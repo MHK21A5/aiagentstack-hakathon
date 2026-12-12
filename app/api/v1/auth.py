@@ -14,6 +14,7 @@ from app.schemas.v1.auth import (
 )
 from app.schemas.v1.errors import ErrorResponse
 from app.services.auth_service import (
+    AgentIdClaimDeniedError,
     AuthenticationError,
     AuthService,
     UserAlreadyExistsError,
@@ -45,6 +46,11 @@ def register(
     """Register a new user with the least-privileged AGENT role."""
     try:
         return service.register_user(payload)
+    except AgentIdClaimDeniedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=str(exc),
+        ) from exc
     except UserAlreadyExistsError as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
