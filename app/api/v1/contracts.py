@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.deps import (
     AuthorizationDeniedError,
@@ -14,8 +15,10 @@ from app.api.deps import (
 )
 from app.db.database import ContractDatabase
 from app.schemas.v1.auth import UserResponse, UserRole
-from app.schemas.v1.contracts import ContractCreate, ContractResponse
+from app.schemas.v1.audit import AuditEventType
+from app.schemas.v1.contracts import ContractCreate, ContractResponse, ContractStatus
 from app.schemas.v1.errors import ErrorResponse
+from app.services.audit_service import AuditService
 from app.services.contract_service import ContractService
 
 router = APIRouter(prefix="/contracts", tags=["Contracts"])
@@ -123,3 +126,54 @@ def get_contract(
             )
             raise AuthorizationDeniedError("Agents can only view their own contracts.")
     return contract
+
+
+@router.post(
+    "/{contract_id}/revoke",
+    response_model=ContractResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Revoke an active contract",
+)
+def revoke_contract(
+    contract_id: UUID,
+    current_user: UserResponse = Depends(require_roles(UserRole.AGENT, UserRole.ADMIN)),
+    database: ContractDatabase = Depends(get_contract_database),
+    service: ContractService = Depends(get_contract_service),
+) -> ContractResponse:
+    contract = service.get_contract(contract_id)
+    if current_user.role == UserRole.AGENT:
+        owner = current_user.agent_id or f"agent-{current_user.username}"
+        if contract.agent.agent_id != owner:
+            raise AuthorizationDeniedError("Agents can only revoke their own contracts.")
+
+    now = datetime.now(timezone.utc)
+    if contract.status not in {ContractStatus.ACTIVE, ContractStatus.PENDING_APPROVAL}:
+        raise HTTPException(status_code=409, detail="Contract is not revocable.")
+    if now >= contract.expires_at:
+        raise HTTPException(status_code=409, detail="Expired contracts cannot be revoked.")
+
+    with database.atomic_transaction() as conn:
+        updated = database.update_contract_status_in_tx(
+            conn,
+            contract_id=contract.contract_id,
+            expected_version=contract.version,
+            expected_status=contract.status,
+            new_status=ContractStatus.REVOKED,
+        )
+        if updated != 1:
+            raise HTTPException(status_code=409, detail="Contract state changed; refresh and retry.")
+        audit = AuditService(database)
+        audit.record_event(audit.build_event(
+            event_type=AuditEventType.CONTRACT_REVOKED,
+            agent_id=contract.agent.agent_id,
+            requested_by=current_user.username,
+            contract_id=contract.contract_id,
+            contract_version=contract.version,
+            action_name=contract.action.action,
+            decision=contract.policy_decision,
+            contract_status=ContractStatus.REVOKED,
+            reason="Contract revoked by an authorized user.",
+            metadata={"actor_role": current_user.role.value},
+            timestamp=now,
+        ), conn=conn)
+    return service.get_contract(contract_id)

@@ -12,9 +12,19 @@ import { NavGroup } from './nav-group'
 import { NavUser } from './nav-user'
 import { SidebarSponsors } from './sidebar-sponsors'
 import { TeamSwitcher } from './team-switcher'
+import { getAuthenticatedUser, TRANSPORT_MODE } from '@/lib/api'
 
 export function AppSidebar() {
   const { collapsible, variant } = useLayout()
+  const authenticatedUser =
+    TRANSPORT_MODE === 'real' ? getAuthenticatedUser() : null
+  const sidebarUser = authenticatedUser
+    ? {
+        ...sidebarData.user,
+        name: authenticatedUser.username,
+        email: authenticatedUser.role,
+      }
+    : sidebarData.user
   return (
     <Sidebar collapsible={collapsible} variant={variant}>
       <SidebarHeader>
@@ -31,7 +41,7 @@ export function AppSidebar() {
       </SidebarContent>
       <SidebarFooter>
         <SidebarSponsors />
-        <NavUser user={sidebarData.user} />
+        <NavUser user={sidebarUser} />
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>

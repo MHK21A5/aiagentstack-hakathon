@@ -204,8 +204,8 @@ def test_mcp_allow_review_block_record_single_audit_event_each(
         server.call_tool,
         "get_pods",
         {
-            "target": "pod/api-0",
-            "namespace": "default",
+            "target": "deployment/demo-app",
+            "namespace": "demo",
             "agent_id": "agent-allow",
             "agent_name": "Allow Agent",
             "requested_by": "sre@agentshield.local",
@@ -216,9 +216,9 @@ def test_mcp_allow_review_block_record_single_audit_event_each(
         server.call_tool,
         "scale_deployment",
         {
-            "target": "deployment/api",
+            "target": "deployment/demo-app",
             "replicas": 2,
-            "namespace": "default",
+            "namespace": "demo",
             "agent_id": "agent-review",
             "agent_name": "Review Agent",
             "requested_by": "sre@agentshield.local",

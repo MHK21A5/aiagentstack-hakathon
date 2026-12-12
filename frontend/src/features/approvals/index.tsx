@@ -129,9 +129,10 @@ export function ApprovalsPage() {
       },
       {
         onSuccess: (res) => {
-          // HTTP 202 means APPROVED (queued), never SUCCEEDED
           toast.info(
-            `Action ${action.id} queued (${res.state}) — pending execution`
+            res.queued
+              ? `Approval for ${action.id} queued (${res.state}).`
+              : `Contract ${action.id} approved. Execution has not started.`
           )
         },
         onError: (err) => {

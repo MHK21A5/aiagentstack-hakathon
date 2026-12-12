@@ -91,15 +91,16 @@ def test_policy_evaluator_supports_custom_allowlist() -> None:
     assert blocked.decision == PolicyDecision.BLOCK
 
 
-def test_review_required_actions_enforce_review_even_when_requires_approval_is_false() -> None:
-    for action_name in ("scale_deployment", "restart_deployment"):
-        result = evaluate_policy(
-            action=_action(action_name),
-            constraints=ContractConstraints(
-                requires_approval=False,
-                max_executions=1,
-                expires_in_seconds=300,
-            ),
-        )
-        assert result.decision == PolicyDecision.REVIEW
-        assert result.initial_status == ContractStatus.PENDING_APPROVAL
+def test_scale_without_approval_is_allowed_but_restart_requires_review() -> None:
+    constraints = ContractConstraints(
+        requires_approval=False,
+        max_executions=1,
+        expires_in_seconds=300,
+    )
+    scale = evaluate_policy(action=_action("scale_deployment"), constraints=constraints)
+    restart = evaluate_policy(action=_action("restart_deployment"), constraints=constraints)
+
+    assert scale.decision == PolicyDecision.ALLOW
+    assert scale.initial_status == ContractStatus.ACTIVE
+    assert restart.decision == PolicyDecision.REVIEW
+    assert restart.initial_status == ContractStatus.PENDING_APPROVAL

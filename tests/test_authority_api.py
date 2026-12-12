@@ -337,6 +337,53 @@ def test_twenty_concurrent_identical_claims_create_exactly_one_claim(isolated_te
         assert conn.execute("SELECT COUNT(*) FROM audit_logs WHERE event_type LIKE 'AUTHORITY_CLAIM%'").fetchone()[0] == 20
 
 
+@pytest.mark.parametrize(
+    ("action", "requires_approval", "parameters", "tool", "arguments"),
+    [
+        (
+            "scale_deployment", False, {"replicas": 2}, "scale_deployment",
+            {"namespace": "demo", "name": "demo-app", "replicas": 2},
+        ),
+        (
+            "restart_deployment", True, {}, "restart_deployment",
+            {"namespace": "demo", "name": "demo-app"},
+        ),
+    ],
+)
+def test_write_claims_match_contract_and_are_recorded_as_write(
+    isolated_test_database, monkeypatch, action, requires_approval, parameters, tool, arguments
+):
+    database = ContractDatabase(isolated_test_database)
+    database.init_db()
+    contract = _contract(
+        database, action=action, requires_approval=requires_approval,
+        parameters=parameters,
+    )
+    if requires_approval:
+        _approve(database, contract)
+    body = _claim(contract, action_id=f"{action}-claim", tool=tool, arguments=arguments)
+    with _app(database, monkeypatch) as client:
+        current = client.get(
+            f"/internal/v1/authority/{contract.contract_id}/current",
+            headers={"X-Gateway-Secret": SECRET},
+        )
+        response = client.post(
+            f"/internal/v1/authority/{contract.contract_id}/claim",
+            json=body,
+            headers={"X-Gateway-Secret": SECRET},
+        )
+    assert current.status_code == 200
+    assert tool in current.json()["allowed_tools"]
+    assert current.json()["confirmed"] is True
+    assert response.status_code == 200
+    with database._connection() as conn:
+        row = conn.execute(
+            "SELECT kind FROM authority_claims WHERE action_id = ?",
+            (body["action_id"],),
+        ).fetchone()
+    assert row["kind"] == "write"
+
+
 def test_claim_scope_mismatch_fails_without_claim_row(isolated_test_database, monkeypatch):
     database = ContractDatabase(isolated_test_database)
     database.init_db()

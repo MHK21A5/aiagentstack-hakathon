@@ -19,7 +19,13 @@ from app.schemas.v1.contracts import ContractResponse, ContractStatus
 from app.services.audit_service import AuditService
 
 POLICY_VERSION = "read-v1"
-ACTION_TO_TOOL = {"get_deployments": "get_deployment", "get_pod_logs": "read_logs"}
+ACTION_TO_TOOL = {
+    "get_deployments": "get_deployment",
+    "get_pod_logs": "read_logs",
+    "scale_deployment": "scale_deployment",
+    "restart_deployment": "restart_deployment",
+}
+WRITE_TOOLS = frozenset({"scale_deployment", "restart_deployment"})
 
 
 class GatewayClaimRequest(BaseContractModel):
@@ -96,6 +102,7 @@ class AuthorityService:
             "allowed_tools": [ACTION_TO_TOOL[contract.action.action]]
             if contract.action.action in ACTION_TO_TOOL
             else [],
+            "contract_digest": contract.digest,
         }
 
     def claim(self, path_contract_id: UUID, request: GatewayClaimRequest) -> str | None:
@@ -129,7 +136,7 @@ class AuthorityService:
                         contract_id=contract.contract_id,
                         contract_version=contract.version,
                         tool=request.tool,
-                        kind="read",
+                        kind="write" if request.tool in WRITE_TOOLS else "read",
                         arguments_digest=digest,
                         claimed_at=now,
                     )
@@ -244,6 +251,30 @@ class AuthorityService:
                 or not 1 <= requested_tail_lines <= 200
             ):
                 return "SCOPE_MISMATCH"
+        elif request.tool == "scale_deployment":
+            params = contract.action.parameters
+            if set(params) - {"replicas", "reason"}:
+                return "SCOPE_MISMATCH"
+            replicas = params.get("replicas")
+            if type(replicas) is not int or not 1 <= replicas <= 3:
+                return "SCOPE_MISMATCH"
+            expected_arguments = {
+                "namespace": contract.action.namespace,
+                "name": deployment,
+                "replicas": replicas,
+            }
+            if contract.policy_decision != PolicyDecision.ALLOW:
+                if not _approval_matches(contract, approval):
+                    return "APPROVAL_REQUIRED"
+        elif request.tool == "restart_deployment":
+            if contract.action.parameters:
+                return "SCOPE_MISMATCH"
+            expected_arguments = {
+                "namespace": contract.action.namespace,
+                "name": deployment,
+            }
+            if not _approval_matches(contract, approval):
+                return "APPROVAL_REQUIRED"
         else:
             return "SCOPE_MISMATCH"
 

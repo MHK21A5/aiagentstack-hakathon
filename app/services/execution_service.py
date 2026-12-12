@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import os
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
@@ -14,6 +15,7 @@ from app.execution.base import (
     SandboxUnavailableError,
 )
 from app.execution.sandbox import LocalMockSandboxAdapter
+from app.execution.gateway_client import GatewayExecutionAdapter
 from app.schemas.v1.approvals import ApprovalStatus
 from app.schemas.v1.audit import AuditEventType
 from app.schemas.v1.auth import UserResponse, UserRole
@@ -46,7 +48,12 @@ class ExecutionService:
         audit_service: AuditService | None = None,
     ) -> None:
         self._database = database
-        self._adapter = adapter or LocalMockSandboxAdapter()
+        if adapter is not None:
+            self._adapter = adapter
+        elif os.environ.get("AGENTSHIELD_EXECUTOR", "mock").strip().lower() == "gateway":
+            self._adapter = GatewayExecutionAdapter.from_env()
+        else:
+            self._adapter = LocalMockSandboxAdapter()
         self._policy_evaluator = policy_evaluator or PolicyEvaluator()
         self._audit_service = audit_service or AuditService(database=database)
 

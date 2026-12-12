@@ -85,6 +85,23 @@ def test_create_contract_allow_and_block_policy_outcomes() -> None:
     assert block_contract.status.value not in {"ACTIVE", "PENDING_APPROVAL"}
 
 
+def test_admin_can_revoke_active_contract() -> None:
+    payload = _contract_create_payload(action_name="scale_deployment", requires_approval=False)
+    with TestClient(app) as client:
+        headers = get_test_admin_headers(client)
+        created = client.post("/api/v1/contracts", json=payload, headers=headers)
+        assert created.status_code == 201
+        contract_id = created.json()["contract_id"]
+
+        revoked = client.post(
+            f"/api/v1/contracts/{contract_id}/revoke",
+            headers=headers,
+        )
+
+    assert revoked.status_code == 200
+    assert revoked.json()["status"] == "REVOKED"
+
+
 def test_client_cannot_inject_digest_or_server_fields() -> None:
     payload = _contract_create_payload()
     payload["digest"] = "sha256:" + ("0" * 64)

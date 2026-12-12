@@ -25,6 +25,7 @@ class AuditEventType(str, Enum):
     """Categories of security-relevant audit events recorded by AgentShield."""
 
     CONTRACT_CREATED = "CONTRACT_CREATED"
+    CONTRACT_REVOKED = "CONTRACT_REVOKED"
     APPROVAL_GRANTED = "APPROVAL_GRANTED"
     APPROVAL_REJECTED = "APPROVAL_REJECTED"
     APPROVAL_FAILED = "APPROVAL_FAILED"

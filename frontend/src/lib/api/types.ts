@@ -38,6 +38,9 @@ export type ActionState =
 export type RunState =
   | 'NOT_STARTED'
   | 'RUNNING'
+  | 'SUCCEEDED'
+  | 'FAILED'
+  | 'BLOCKED'
   | 'PAUSED'
   | 'STOPPED'
   | 'REVOKING'
@@ -196,7 +199,7 @@ export interface AuditEntry {
   id: string
   timestamp: string
   tool: string
-  decision: Decision
+  decision: Decision | null
   state: ActionState
   actionId: string
   reasonCode?: string
@@ -214,5 +217,5 @@ export interface ApproveResponse {
 }
 
 export interface StartRunRequest {
-  objective: string
+  contract_id: string
 }

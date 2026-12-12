@@ -45,6 +45,36 @@ def _count_approvals(db_path: Path) -> int:
         conn.close()
 
 
+def test_pending_approval_list_returns_review_contracts_for_admin(
+    isolated_test_database: Path,
+) -> None:
+    with TestClient(app) as client:
+        client.headers.update(get_test_admin_headers(client))
+        pending = _create_contract(client, action_name="scale_deployment", requires_approval=True)
+        _create_contract(client, action_name="get_deployments", requires_approval=False)
+
+        response = client.get("/api/v1/approvals")
+
+    assert response.status_code == 200
+    items = response.json()
+    assert len(items) == 1
+    assert items[0] == {
+        "id": str(pending.contract_id),
+        "tool": pending.action.action,
+        "normalizedArgs": {
+            "namespace": pending.action.namespace,
+            "target": pending.action.target,
+            **pending.action.parameters,
+        },
+        "riskText": "This contract requires human review before execution.",
+        "deadline": pending.expires_at.isoformat(),
+        "action_digest": pending.digest,
+        "version": pending.version,
+        "state": "REVIEW",
+        "decision": "REVIEW",
+    }
+
+
 def test_approve_pending_contract_succeeds_and_transitions_to_active(
     isolated_test_database: Path,
 ) -> None:

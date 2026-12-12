@@ -7,6 +7,7 @@ import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { AppSidebar } from '@/components/layout/app-sidebar'
 import { FixtureBanner } from '@/components/fixture-banner'
 import { SkipToMain } from '@/components/skip-to-main'
+import { AuthGate } from '@/components/auth-gate'
 
 type AuthenticatedLayoutProps = {
   children?: React.ReactNode
@@ -15,6 +16,7 @@ type AuthenticatedLayoutProps = {
 export function AuthenticatedLayout({ children }: AuthenticatedLayoutProps) {
   const defaultOpen = getCookie('sidebar_state') !== 'false'
   return (
+    <AuthGate>
     <SearchProvider>
       <LayoutProvider>
         <SidebarProvider defaultOpen={defaultOpen}>
@@ -49,5 +51,6 @@ export function AuthenticatedLayout({ children }: AuthenticatedLayoutProps) {
         </SidebarProvider>
       </LayoutProvider>
     </SearchProvider>
+    </AuthGate>
   )
 }

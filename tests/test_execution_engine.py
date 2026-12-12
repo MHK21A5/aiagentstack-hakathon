@@ -282,8 +282,8 @@ def test_execution_rbac_and_ownership_and_mcp_delegation(
     gateway = AgentShieldMCPGateway(db_path=isolated_test_database)
     mcp_res = gateway.evaluate_action(
         action="get_pods",
-        target="pod/api-0",
-        namespace="default",
+        target="deployment/demo-app",
+        namespace="demo",
         agent_id="spoofed",
         agent_name="Spoofed",
         requested_by="spoofed",

@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 
 from mcp.server.fastmcp import FastMCP
 from pydantic import WithJsonSchema
+from mcp.server.transport_security import TransportSecuritySettings
 
 from gateway.boundary import (
     POLICY_VERSION,
@@ -99,7 +100,25 @@ def _build_mcp_server(
     authority_provider: AuthorityProvider,
     action_id_factory: ActionIdFactory,
 ) -> FastMCP:
-    server = FastMCP("agentshield-gateway", host="127.0.0.1")
+    server = FastMCP(
+        "agentshield-gateway",
+        host="127.0.0.1",
+        transport_security=TransportSecuritySettings(
+            enable_dns_rebinding_protection=True,
+            allowed_hosts=[
+                "127.0.0.1:*",
+                "localhost:*",
+                "[::1]:*",
+                "gateway:9000",
+            ],
+            allowed_origins=[
+                "http://127.0.0.1:*",
+                "http://localhost:*",
+                "http://[::1]:*",
+                "http://gateway:9000",
+            ],
+        ),
+    )
     gateway = Gateway(
         authority_provider,
         adapter,

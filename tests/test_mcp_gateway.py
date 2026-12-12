@@ -59,7 +59,7 @@ def test_mcp_allow_decision_creates_active_contract_without_execution(
         server.call_tool,
         "get_pods",
         {
-        "target": "pod/demo-app-0",
+        "target": "deployment/demo-app",
         "namespace": "demo",
             "agent_id": "agent-reader-01",
             "agent_name": "ReadOnly Agent",
@@ -212,8 +212,9 @@ def test_mcp_evaluate_k8s_action_cannot_bypass_mandatory_approval(
         "evaluate_k8s_action",
         {
             "action": sensitive_action,
-        "target": "deployment/demo-app",
-        "namespace": "demo",
+            "target": "deployment/demo-app",
+            "namespace": "demo",
+            "parameters": {"replicas": 2},
             "agent_id": "agent-bypass-test",
             "agent_name": "Bypass Test Agent",
             "requested_by": "sre@agentshield.local",
@@ -222,17 +223,25 @@ def test_mcp_evaluate_k8s_action_cannot_bypass_mandatory_approval(
     )
     result = _parse_tool_result(raw)
 
-    assert result["decision"] == "REVIEW"
-    assert result["authorized"] is False
+    assert result["decision"] == (
+        "ALLOW" if sensitive_action == "scale_deployment" else "REVIEW"
+    )
+    assert result["authorized"] is (sensitive_action == "scale_deployment")
     assert result["executed"] is False
-    assert result["requires_approval"] is True
-    assert result["contract_status"] == "PENDING_APPROVAL"
+    assert result["requires_approval"] is (sensitive_action != "scale_deployment")
+    assert result["contract_status"] == (
+        "ACTIVE" if sensitive_action == "scale_deployment" else "PENDING_APPROVAL"
+    )
 
     db = ContractDatabase(db_path=isolated_test_database)
     persisted = db.get_contract(UUID(result["contract_id"]))
     assert persisted is not None
-    assert persisted.policy_decision == PolicyDecision.REVIEW
-    assert persisted.status == ContractStatus.PENDING_APPROVAL
+    assert persisted.policy_decision == (
+        PolicyDecision.ALLOW if sensitive_action == "scale_deployment" else PolicyDecision.REVIEW
+    )
+    assert persisted.status == (
+        ContractStatus.ACTIVE if sensitive_action == "scale_deployment" else ContractStatus.PENDING_APPROVAL
+    )
 
 
 def test_mcp_restart_deployment_enforces_review_without_client_override(

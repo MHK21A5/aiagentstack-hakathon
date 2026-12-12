@@ -49,7 +49,7 @@ export function useConfirmContractMutation() {
 export function useRevokeContractMutation() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () => apiClient.revokeContract(),
+      mutationFn: (contractId: string) => apiClient.revokeContract(contractId),
     onSuccess: (data) => {
       queryClient.setQueryData(apiKeys.contract, data)
       queryClient.invalidateQueries({ queryKey: apiKeys.contract })
@@ -60,7 +60,7 @@ export function useRevokeContractMutation() {
 export function useStartRunMutation() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (objective: string) => apiClient.startRun(objective),
+      mutationFn: (contractId: string) => apiClient.startRun(contractId),
     onSuccess: (data) => {
       queryClient.setQueryData(apiKeys.contract, data)
       queryClient.invalidateQueries({ queryKey: apiKeys.contract })

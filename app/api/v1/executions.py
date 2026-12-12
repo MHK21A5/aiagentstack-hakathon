@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, status
@@ -10,6 +11,7 @@ from app.api.deps import get_contract_database, require_roles
 from app.db.database import ContractDatabase
 from app.execution.base import ExecutionAdapter
 from app.execution.sandbox import LocalMockSandboxAdapter
+from app.execution.gateway_client import GatewayExecutionAdapter
 from app.schemas.v1.auth import UserResponse, UserRole
 from app.schemas.v1.errors import ErrorResponse
 from app.schemas.v1.executions import ExecutionRequest, ExecutionResponse
@@ -22,7 +24,13 @@ def get_execution_adapter(request: Request) -> ExecutionAdapter:
     """Resolve the configured ExecutionAdapter from app state or default mock."""
     adapter = getattr(request.app.state, "execution_adapter", None)
     if adapter is None:
-        adapter = LocalMockSandboxAdapter()
+        mode = os.environ.get("AGENTSHIELD_EXECUTOR", "mock").strip().lower()
+        if mode == "gateway":
+            adapter = GatewayExecutionAdapter.from_env()
+        elif mode == "mock":
+            adapter = LocalMockSandboxAdapter()
+        else:
+            raise RuntimeError("Execution adapter configuration is invalid")
         request.app.state.execution_adapter = adapter
     return adapter
 
