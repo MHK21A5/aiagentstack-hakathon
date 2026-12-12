@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+import re
 
 from app.schemas.v1.actions import ActionRequest
 from app.schemas.v1.common import PolicyDecision
@@ -33,6 +34,32 @@ REVIEW_REQUIRED_ACTIONS: frozenset[str] = frozenset(
         "restart_deployment",
     }
 )
+
+READ_ONLY_ACTIONS: frozenset[str] = frozenset(
+    {
+        "get_pods",
+        "list_pods",
+        "get_deployments",
+        "describe_pod",
+        "get_pod_logs",
+    }
+)
+
+_K8S_RESOURCE_NAME_RE = re.compile(r"^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$")
+
+
+def _is_valid_agentshield_target(target: str) -> bool:
+    """Validate single-segment collection or <pod|deployment>/<name> without traversal."""
+    if target in {"pods", "deployments"}:
+        return True
+    if "/" not in target:
+        return False
+    kind, name = target.split("/", 1)
+    if kind not in {"pod", "deployment"}:
+        return False
+    if "/" in name or ".." in name:
+        return False
+    return _K8S_RESOURCE_NAME_RE.fullmatch(name) is not None
 
 
 @dataclass(frozen=True)
@@ -86,12 +113,18 @@ class PolicyEvaluator:
         2. Allowlisted action with requires_approval=True -> REVIEW (status: PENDING_APPROVAL).
         3. Allowlisted action with requires_approval=False -> ALLOW (status: ACTIVE).
         """
-        if action.namespace != "demo" or action.target != "deployment/demo-app":
+        is_demo_target = action.namespace == "demo" and action.target == "deployment/demo-app"
+        is_agentshield_read = (
+            action.namespace == "agentshield"
+            and action.action in READ_ONLY_ACTIONS
+            and _is_valid_agentshield_target(action.target)
+        )
+        if not (is_demo_target or is_agentshield_read):
             decision = PolicyDecision.BLOCK
             return PolicyEvaluationResult(
                 decision=decision,
                 initial_status=map_decision_to_contract_status(decision),
-                reason="Target is outside the permitted demo deployment.",
+                reason="Target is outside the permitted policy scope.",
             )
 
         if action.action not in self._allowed_actions:

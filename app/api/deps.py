@@ -62,6 +62,12 @@ def get_current_user(
             detail="Authenticated user account is missing or inactive.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    if token_payload.role != user.role or token_payload.agent_id != user.agent_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication token is stale for current account privileges.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     return user
 
 

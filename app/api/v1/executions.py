@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, status
@@ -10,8 +9,7 @@ from fastapi import APIRouter, Depends, Request, status
 from app.api.deps import get_contract_database, require_roles
 from app.db.database import ContractDatabase
 from app.execution.base import ExecutionAdapter
-from app.execution.sandbox import LocalMockSandboxAdapter
-from app.execution.gateway_client import GatewayExecutionAdapter
+from app.execution.factory import create_execution_adapter
 from app.schemas.v1.auth import UserResponse, UserRole
 from app.schemas.v1.errors import ErrorResponse
 from app.schemas.v1.executions import ExecutionRequest, ExecutionResponse
@@ -21,16 +19,10 @@ router = APIRouter(prefix="/executions", tags=["Executions"])
 
 
 def get_execution_adapter(request: Request) -> ExecutionAdapter:
-    """Resolve the configured ExecutionAdapter from app state or default mock."""
+    """Resolve the configured ExecutionAdapter from app state or factory."""
     adapter = getattr(request.app.state, "execution_adapter", None)
     if adapter is None:
-        mode = os.environ.get("AGENTSHIELD_EXECUTOR", "mock").strip().lower()
-        if mode == "gateway":
-            adapter = GatewayExecutionAdapter.from_env()
-        elif mode == "mock":
-            adapter = LocalMockSandboxAdapter()
-        else:
-            raise RuntimeError("Execution adapter configuration is invalid")
+        adapter = create_execution_adapter()
         request.app.state.execution_adapter = adapter
     return adapter
 
@@ -41,6 +33,13 @@ def get_execution_service(
 ) -> ExecutionService:
     """Build an ExecutionService wired to the database and isolated adapter."""
     return ExecutionService(database=database, adapter=adapter)
+
+
+def get_execution_read_service(
+    database: ContractDatabase = Depends(get_contract_database),
+) -> ExecutionService:
+    """Build an ExecutionService for read-only endpoints without probing sandbox."""
+    return ExecutionService(database=database)
 
 
 @router.post(
@@ -78,7 +77,7 @@ def list_executions(
             UserRole.AUDITOR,
         )
     ),
-    service: ExecutionService = Depends(get_execution_service),
+    service: ExecutionService = Depends(get_execution_read_service),
 ) -> list[ExecutionResponse]:
     """List execution records respecting AGENT ownership."""
     return service.list_executions(actor=actor)
@@ -104,7 +103,7 @@ def get_execution(
             UserRole.AUDITOR,
         )
     ),
-    service: ExecutionService = Depends(get_execution_service),
+    service: ExecutionService = Depends(get_execution_read_service),
 ) -> ExecutionResponse:
     """Retrieve a single execution record by UUID."""
     return service.get_execution(execution_id=execution_id, actor=actor)

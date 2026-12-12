@@ -127,6 +127,7 @@ CREATE TABLE IF NOT EXISTS executions (
 
 _CREATE_INDEXES_SQL = (
     "CREATE INDEX IF NOT EXISTS idx_users_username ON users (username);",
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_agent_id_unique ON users (agent_id) WHERE agent_id IS NOT NULL;",
     "CREATE INDEX IF NOT EXISTS idx_contracts_status ON contracts (status);",
     "CREATE INDEX IF NOT EXISTS idx_executions_contract_id ON executions (contract_id);",
     "CREATE INDEX IF NOT EXISTS idx_executions_agent_id ON executions (agent_id);",
@@ -182,8 +183,9 @@ class ContractDatabase:
     def _connection(self) -> Iterator[sqlite3.Connection]:
         """Open a short-lived SQLite connection and guarantee closure."""
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(self._db_path)
+        conn = sqlite3.connect(self._db_path, timeout=30.0)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA busy_timeout = 30000;")
         conn.execute("PRAGMA foreign_keys = ON;")
         try:
             with conn:
@@ -195,8 +197,9 @@ class ContractDatabase:
     def atomic_transaction(self) -> Iterator[sqlite3.Connection]:
         """Open an immediate write transaction with guaranteed commit or rollback."""
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(self._db_path, isolation_level=None)
+        conn = sqlite3.connect(self._db_path, timeout=30.0, isolation_level=None)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA busy_timeout = 30000;")
         conn.execute("PRAGMA foreign_keys = ON;")
         conn.execute("BEGIN IMMEDIATE;")
         try:
@@ -766,6 +769,21 @@ class ContractDatabase:
             return None
         return self._row_to_user(row)
 
+    def get_user_by_agent_id(self, agent_id: str) -> UserResponse | None:
+        """Fetch a public UserResponse bound to a given agent_id."""
+        with self._connection() as conn:
+            row = conn.execute(
+                """
+                SELECT user_id, username, role, agent_id, is_active, created_at
+                FROM users
+                WHERE agent_id = ?
+                """,
+                (agent_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        return self._row_to_user(row)
+
     def list_users(self) -> list[UserResponse]:
         """List all registered users ordered by creation timestamp."""
         with self._connection() as conn:
@@ -877,14 +895,39 @@ class ContractDatabase:
             ),
         )
 
+    def transition_execution_status_in_tx(
+        self,
+        conn: sqlite3.Connection,
+        *,
+        execution_id: UUID,
+        expected_status: ExecutionStatus,
+        new_status: ExecutionStatus,
+        updated_at: datetime,
+    ) -> bool:
+        """Atomically transition an execution status only from its expected state."""
+        ts = updated_at.astimezone(timezone.utc).isoformat()
+        cursor = conn.execute(
+            """
+            UPDATE executions
+            SET status = ?, updated_at = ?
+            WHERE execution_id = ? AND status = ?
+            """,
+            (new_status.value, ts, str(execution_id), expected_status.value),
+        )
+        return cursor.rowcount == 1
+
     def update_execution_outcome_in_tx(
         self,
         conn: sqlite3.Connection,
         *,
         execution: ExecutionResponse,
         updated_at: datetime,
-    ) -> None:
-        """Update an execution record with its final status, result, or error."""
+        expected_statuses: tuple[ExecutionStatus, ...] = (
+            ExecutionStatus.PENDING,
+            ExecutionStatus.RUNNING,
+        ),
+    ) -> bool:
+        """Update an execution record atomically from an allowed prior state."""
         ts = updated_at.astimezone(timezone.utc).isoformat()
         result_json = (
             json.dumps(execution.result, sort_keys=True, separators=(",", ":"))
@@ -894,11 +937,12 @@ class ContractDatabase:
         error_json = (
             execution.error.model_dump_json() if execution.error is not None else None
         )
-        conn.execute(
-            """
+        placeholders = ", ".join("?" for _ in expected_statuses)
+        cursor = conn.execute(
+            f"""
             UPDATE executions
             SET status = ?, result_json = ?, error_json = ?, updated_at = ?
-            WHERE execution_id = ?
+            WHERE execution_id = ? AND status IN ({placeholders})
             """,
             (
                 execution.status.value,
@@ -906,8 +950,10 @@ class ContractDatabase:
                 error_json,
                 ts,
                 str(execution.execution_id),
+                *(status_val.value for status_val in expected_statuses),
             ),
         )
+        return cursor.rowcount == 1
 
     def get_execution_with_owner(
         self,
@@ -948,6 +994,43 @@ class ContractDatabase:
                     ORDER BY created_at DESC, execution_id ASC
                     """
                 ).fetchall()
+        return [self._row_to_execution(row) for row in rows]
+
+    def list_running_executions(self) -> list[ExecutionResponse]:
+        """Retrieve all executions currently in RUNNING state."""
+        with self._connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT execution_id, contract_id, status, result_json, error_json
+                FROM executions
+                WHERE status = 'RUNNING'
+                ORDER BY created_at ASC, execution_id ASC
+                """
+            ).fetchall()
+        return [self._row_to_execution(row) for row in rows]
+
+    def list_incomplete_executions(
+        self,
+        *,
+        include_unknown: bool = False,
+    ) -> list[ExecutionResponse]:
+        """Retrieve PENDING/RUNNING executions (and optionally UNKNOWN) for reconciliation."""
+        statuses = (
+            ("PENDING", "RUNNING", "UNKNOWN")
+            if include_unknown
+            else ("PENDING", "RUNNING")
+        )
+        placeholders = ", ".join("?" for _ in statuses)
+        with self._connection() as conn:
+            rows = conn.execute(
+                f"""
+                SELECT execution_id, contract_id, status, result_json, error_json
+                FROM executions
+                WHERE status IN ({placeholders})
+                ORDER BY created_at ASC, execution_id ASC
+                """,
+                statuses,
+            ).fetchall()
         return [self._row_to_execution(row) for row in rows]
 
     @staticmethod

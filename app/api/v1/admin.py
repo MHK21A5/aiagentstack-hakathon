@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from app.api.deps import get_contract_database, require_roles
 from app.db.database import ContractDatabase
 from app.schemas.v1.auth import RoleUpdateRequest, UserResponse, UserRole
-from app.services.auth_service import AuthService, UserNotFoundError
+from app.services.auth_service import AgentIdConflictError, AuthService, UserNotFoundError
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
@@ -54,6 +54,11 @@ def update_user_role(
             payload=payload,
             admin_user=admin_user,
         )
+    except AgentIdConflictError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
     except UserNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

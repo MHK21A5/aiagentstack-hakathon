@@ -257,7 +257,15 @@ def create_mcp_server(db_path: str | Path | None = None) -> FastMCP:
 
 def main() -> None:
     """Run the AgentShield MCP server using the configured transport."""
-    transport = os.environ.get("AGENTSHIELD_MCP_TRANSPORT", "stdio")
+    transport = os.environ.get("AGENTSHIELD_MCP_TRANSPORT", "stdio").strip().lower()
+    allowed_transports = {"stdio", "sse", "streamable-http"}
+    if transport not in allowed_transports:
+        raise ValueError(f"Unsupported MCP transport: '{transport}'.")
+    is_production = os.environ.get("AGENTSHIELD_ENV", "development").strip().lower() == "production"
+    if is_production and transport != "stdio":
+        raise RuntimeError(
+            "Unauthenticated network MCP transports are disabled when AGENTSHIELD_ENV=production."
+        )
     server = create_mcp_server()
     server.run(transport=transport)  # type: ignore[arg-type]
 

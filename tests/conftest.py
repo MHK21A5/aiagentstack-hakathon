@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 import sys
 from pathlib import Path
 
@@ -16,13 +17,25 @@ if str(ROOT_DIR) not in sys.path:
 def isolated_test_database(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-) -> Path:
-    """Point AGENTSHIELD_DB_PATH to an isolated temporary SQLite file per test."""
+) -> Iterator[Path]:
+    """Isolate SQLite DB, executor defaults, and cached app adapter per test."""
+    from app.main import app
+
     db_path = tmp_path / "test_agentshield.db"
     monkeypatch.setenv("AGENTSHIELD_DB_PATH", str(db_path))
     monkeypatch.setenv("AGENTSHIELD_ADMIN_USERNAME", "test-admin")
     monkeypatch.setenv("AGENTSHIELD_ADMIN_PASSWORD", "TestAdminPass123!")
-    return db_path
+    monkeypatch.setenv("AGENTSHIELD_EXECUTOR", "mock")
+    monkeypatch.delenv("AGENTSHIELD_K8S_NAMESPACE", raising=False)
+    monkeypatch.delenv("AGENTSHIELD_K8S_ALLOWED_NAMESPACES", raising=False)
+    monkeypatch.delenv("AGENTSHIELD_K8S_ALLOWED_DEPLOYMENTS", raising=False)
+    monkeypatch.delenv("AGENTSHIELD_KUBECONFIG", raising=False)
+    monkeypatch.delenv("AGENTSHIELD_KUBE_CONTEXT", raising=False)
+    if hasattr(app.state, "execution_adapter"):
+        delattr(app.state, "execution_adapter")
+    yield db_path
+    if hasattr(app.state, "execution_adapter"):
+        delattr(app.state, "execution_adapter")
 
 
 def get_test_admin_headers(client: object) -> dict[str, str]:

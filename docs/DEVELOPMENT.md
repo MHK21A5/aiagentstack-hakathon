@@ -179,3 +179,55 @@ python -m app.mcp.server
   - `GET /api/v1/audit-logs` (supports `agent_id`, `contract_id`, `action_name`, `decision`, `start_time`, `end_time`, `limit`, `offset`)
   - `GET /api/v1/audit-logs/{event_id}`
 - **No action is executed in Step 5 or Step 6** (`"executed": false` in all `ALLOW`, `REVIEW`, and `BLOCK` responses).
+
+## 10. Kubernetes Sandbox Executor (Step 9)
+
+Select the execution adapter via `AGENTSHIELD_EXECUTOR`:
+- `mock` (default): `LocalMockSandboxAdapter`
+- `gateway`: `GatewayExecutionAdapter`
+- `kubernetes`: `KubernetesSandboxAdapter` (uses the official `kubernetes` Python client against local Minikube/kubeconfig)
+
+Environment variables for `AGENTSHIELD_EXECUTOR=kubernetes`:
+- `AGENTSHIELD_KUBECONFIG`: optional path to kubeconfig (defaults to `~/.kube/config`)
+- `AGENTSHIELD_KUBE_CONTEXT`: optional kubeconfig context (for example, `minikube`)
+- `AGENTSHIELD_K8S_NAMESPACE`: sandbox namespace (default `demo`)
+- `AGENTSHIELD_K8S_ALLOWED_NAMESPACES`: comma-separated allowed namespaces (default `{AGENTSHIELD_K8S_NAMESPACE}`)
+- `AGENTSHIELD_K8S_SANDBOX_IMAGE`: fixed server-side sandbox image (default `busybox:1.36.1`)
+
+## 11. End-to-End Kubernetes Execution Validation (Step 10)
+
+Read-only actions (`get_pods`, `list_pods`, `get_deployments`, `describe_pod`, `get_pod_logs`) are also permitted in the `agentshield` namespace.
+
+Run the isolated unit/regression suite (live Kubernetes test skipped by default):
+
+```powershell
+python -m pytest -v
+```
+
+Run the opt-in live Kubernetes end-to-end validation test against the configured cluster (`agentshield` namespace, using `AGENTSHIELD_EXECUTOR=kubernetes` without requiring `GATEWAY_KUBECONFIG`):
+
+```powershell
+$env:AGENTSHIELD_RUN_LIVE_K8S_TESTS="true"
+python -m pytest -v tests/test_e2e_k8s_execution.py -k live_k8s
+```
+
+## 12. Production Security Configuration (Step 12)
+
+When `AGENTSHIELD_ENV=production`:
+- `AGENTSHIELD_JWT_SECRET` is mandatory and must be at least 32 bytes.
+- `AGENTSHIELD_JWT_EXPIRE_MINUTES` (when set) must be an integer in `1..1440`.
+- `AGENTSHIELD_ADMIN_PASSWORD` (if bootstrap env provisioning is enabled) must be at least 8 characters.
+- Interactive Swagger/OpenAPI routes (`/docs`, `/redoc`, `/openapi.json`) return `404` unless `AGENTSHIELD_ENABLE_DOCS=true`.
+- Unauthenticated network MCP transports (`sse`, `streamable-http`) are refused by `app.mcp.server`.
+- Optional HTTP hardening env vars:
+  - `AGENTSHIELD_MAX_REQUEST_BYTES`: max JSON request size in bytes (default `1048576`).
+  - `AGENTSHIELD_TRUSTED_HOSTS`: comma-separated allowed `Host` headers.
+  - `AGENTSHIELD_CORS_ORIGINS`: comma-separated allowed CORS origins.
+
+## 13. Cluster Read-Through Endpoint Security (Step 13)
+
+- `GET /api/v1/cluster/deployment` requires a valid Bearer JWT and holds RBAC role `ADMIN`, `APPROVER`, or `AUDITOR` (`AGENT` receives `403 FORBIDDEN` so self-registered agents cannot bypass contract/policy controls).
+- Successful `200` responses preserve the existing `ClusterDeploymentStatus` contract unchanged.
+- Gateway failures return HTTP `502` with a generic `ErrorResponse` (`EXECUTION_FAILED`, `"Cluster gateway is currently unreachable."`, `details: null`), keeping internal `gateway_url` and raw exception details out of client responses and audit metadata.
+
+
