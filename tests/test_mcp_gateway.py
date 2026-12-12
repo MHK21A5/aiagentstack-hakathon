@@ -36,10 +36,10 @@ def _enable_dev_mcp_for_tool_tests(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _parse_tool_result(raw_result: object) -> dict:
-    # FastMCP.call_tool returns a sequence of TextContent blocks
-    assert isinstance(raw_result, (list, tuple))
-    assert len(raw_result) >= 1
-    return json.loads(raw_result[0].text)
+    # FastMCP 1.30 returns (content_blocks, structured_result).
+    blocks = raw_result[0] if isinstance(raw_result, tuple) else raw_result
+    assert isinstance(blocks, (list, tuple)) and len(blocks) >= 1
+    return json.loads(blocks[0].text)
 
 
 def test_mcp_server_initialization_and_tool_discovery(
