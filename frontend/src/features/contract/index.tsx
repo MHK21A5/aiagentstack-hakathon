@@ -304,9 +304,11 @@ export function ContractPage() {
                       return (
                         <label
                           key={tool}
+                          htmlFor={tool}
                           className='flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs'
                         >
                           <Checkbox
+                            id={tool}
                             checked={checked}
                             onCheckedChange={() => toggleTool(tool)}
                           />
@@ -369,6 +371,15 @@ export function ContractPage() {
                     <>
                       Contract ID:{' '}
                       <code className='font-mono'>{contract.id}</code>
+                      {contract.otherContractsCount ? (
+                        <span className='ms-2 text-xs text-muted-foreground'>
+                          ({contract.otherContractsCount} older{' '}
+                          {contract.otherContractsCount === 1
+                            ? 'contract'
+                            : 'contracts'}
+                          )
+                        </span>
+                      ) : null}
                     </>
                   ) : (
                     'Loading contract details...'

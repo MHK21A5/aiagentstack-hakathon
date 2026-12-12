@@ -176,6 +176,7 @@ export interface ContractInfo {
   runState: RunState
   expiresAt: string
   confirmed: boolean
+  otherContractsCount?: number
 }
 
 export interface ApprovalAction {

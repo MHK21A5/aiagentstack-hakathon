@@ -130,17 +130,49 @@ function mapContractResponseToInfo(c: ContractResponse): ContractInfo {
   }
 }
 
+const CONTRACT_STATUS_PRIORITY: Record<string, number> = {
+  PENDING_APPROVAL: 0,
+  ACTIVE: 1,
+}
+
+export function selectWorkingContract(contracts: ContractResponse[]): {
+  selected: ContractResponse | null
+  otherCount: number
+} {
+  if (!Array.isArray(contracts) || contracts.length === 0) {
+    return { selected: null, otherCount: 0 }
+  }
+
+  const sorted = [...contracts].sort((a, b) => {
+    const timeA = Date.parse(a.created_at)
+    const timeB = Date.parse(b.created_at)
+    const validA = Number.isFinite(timeA) ? timeA : 0
+    const validB = Number.isFinite(timeB) ? timeB : 0
+    if (validB !== validA) {
+      return validB - validA
+    }
+    const prioA = CONTRACT_STATUS_PRIORITY[a.status] ?? 2
+    const prioB = CONTRACT_STATUS_PRIORITY[b.status] ?? 2
+    return prioA - prioB
+  })
+
+  return {
+    selected: sorted[0],
+    otherCount: sorted.length - 1,
+  }
+}
+
 const realTransport = {
   async getContract(): Promise<ContractInfo | null> {
     const { data } = await requestJson<ContractResponse[]>('/v1/contracts')
-    if (!Array.isArray(data) || data.length === 0) {
+    const { selected, otherCount } = selectWorkingContract(data)
+    if (!selected) {
       return null
     }
-    const latest =
-      data.find((c) => c.status === 'ACTIVE') ??
-      data.find((c) => c.status === 'PENDING_APPROVAL') ??
-      data[0]
-    return mapContractResponseToInfo(latest)
+    return {
+      ...mapContractResponseToInfo(selected),
+      otherContractsCount: otherCount,
+    }
   },
 
   async createContract(payload: ContractCreatePayload): Promise<ContractInfo> {

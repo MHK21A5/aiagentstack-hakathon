@@ -421,6 +421,15 @@ export function ControlPage() {
                   {contract ? (
                     <span>
                       Contract ID: <code className='font-mono'>{contract.id}</code>
+                      {contract.otherContractsCount ? (
+                        <span className='ms-1.5'>
+                          ({contract.otherContractsCount} older{' '}
+                          {contract.otherContractsCount === 1
+                            ? 'contract'
+                            : 'contracts'}
+                          )
+                        </span>
+                      ) : null}
                     </span>
                   ) : (
                     <Skeleton className='h-4 w-40' />
