@@ -20,4 +20,16 @@ def isolated_test_database(
     """Point AGENTSHIELD_DB_PATH to an isolated temporary SQLite file per test."""
     db_path = tmp_path / "test_agentshield.db"
     monkeypatch.setenv("AGENTSHIELD_DB_PATH", str(db_path))
+    monkeypatch.setenv("AGENTSHIELD_ADMIN_USERNAME", "test-admin")
+    monkeypatch.setenv("AGENTSHIELD_ADMIN_PASSWORD", "TestAdminPass123!")
     return db_path
+
+
+def get_test_admin_headers(client: object) -> dict[str, str]:
+    """Log in as the bootstrapped test-admin user and return Bearer headers."""
+    resp = client.post(  # type: ignore[attr-defined]
+        "/api/v1/auth/login",
+        json={"username": "test-admin", "password": "TestAdminPass123!"},
+    )
+    assert resp.status_code == 200
+    return {"Authorization": f"Bearer {resp.json()['access_token']}"}

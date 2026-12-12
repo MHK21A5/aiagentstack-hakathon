@@ -16,6 +16,7 @@ from app.main import app
 from app.schemas.v1.approvals import ApprovalResponse, ApprovalStatus
 from app.schemas.v1.contracts import ContractResponse, ContractStatus
 from app.schemas.v1.errors import ErrorCode, ErrorResponse
+from tests.conftest import get_test_admin_headers
 
 FIXTURES_DIR = Path(__file__).resolve().parent.parent / "fixtures"
 
@@ -48,6 +49,7 @@ def test_approve_pending_contract_succeeds_and_transitions_to_active(
     isolated_test_database: Path,
 ) -> None:
     with TestClient(app) as client:
+        client.headers.update(get_test_admin_headers(client))
         contract = _create_contract(client, action_name="scale_deployment", requires_approval=True)
         assert contract.status == ContractStatus.PENDING_APPROVAL
 
@@ -89,6 +91,7 @@ def test_reject_pending_contract_succeeds_and_transitions_to_revoked(
     isolated_test_database: Path,
 ) -> None:
     with TestClient(app) as client:
+        client.headers.update(get_test_admin_headers(client))
         contract = _create_contract(client, action_name="scale_deployment", requires_approval=True)
 
         resp = client.post(
@@ -116,6 +119,7 @@ def test_reject_pending_contract_succeeds_and_transitions_to_revoked(
 def test_approval_rejects_unknown_contract_with_404(isolated_test_database: Path) -> None:
     missing_id = str(uuid4())
     with TestClient(app) as client:
+        client.headers.update(get_test_admin_headers(client))
         resp = client.post(
             "/api/v1/approvals",
             json={
@@ -136,6 +140,7 @@ def test_approval_rejects_non_pending_contracts_without_modification(
     isolated_test_database: Path,
 ) -> None:
     with TestClient(app) as client:
+        client.headers.update(get_test_admin_headers(client))
         allow_contract = _create_contract(client, action_name="get_pods", requires_approval=False)
         block_contract = _create_contract(
             client,
@@ -176,6 +181,7 @@ def test_approval_rejects_incorrect_digest_without_modifying_contract(
     isolated_test_database: Path,
 ) -> None:
     with TestClient(app) as client:
+        client.headers.update(get_test_admin_headers(client))
         contract = _create_contract(client)
         wrong_digest = "sha256:" + ("0" * 64)
         assert wrong_digest != contract.digest
@@ -207,6 +213,7 @@ def test_approval_rejects_incorrect_contract_version_without_modifying_contract(
     isolated_test_database: Path,
 ) -> None:
     with TestClient(app) as client:
+        client.headers.update(get_test_admin_headers(client))
         contract = _create_contract(client)
 
         resp = client.post(
@@ -236,6 +243,7 @@ def test_approval_rejects_expired_contract_and_transitions_to_expired(
     isolated_test_database: Path,
 ) -> None:
     with TestClient(app) as client:
+        client.headers.update(get_test_admin_headers(client))
         contract = _create_contract(client)
 
         # Force created_at and expires_at into the past while preserving created_at < expires_at
@@ -279,6 +287,7 @@ def test_duplicate_approval_request_is_rejected_without_overwriting(
     second_decision: str,
 ) -> None:
     with TestClient(app) as client:
+        client.headers.update(get_test_admin_headers(client))
         contract = _create_contract(client)
 
         first = client.post(
@@ -332,6 +341,7 @@ def test_duplicate_approval_request_is_rejected_without_overwriting(
 )
 def test_approval_rejects_invalid_decision_and_malformed_requests(bad_payload: dict) -> None:
     with TestClient(app) as client:
+        client.headers.update(get_test_admin_headers(client))
         resp = client.post("/api/v1/approvals", json=bad_payload)
 
     assert resp.status_code == 422
@@ -342,6 +352,7 @@ def test_database_transaction_rolls_back_on_contract_update_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     with TestClient(app) as client:
+        client.headers.update(get_test_admin_headers(client))
         contract = _create_contract(client)
         database: ContractDatabase = app.state.database
 

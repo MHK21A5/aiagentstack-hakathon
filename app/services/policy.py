@@ -26,6 +26,15 @@ DEFAULT_ALLOWED_ACTIONS: frozenset[str] = frozenset(
     }
 )
 
+# Mutating or sensitive allowlisted actions that always require human approval
+# regardless of client-supplied constraints.requires_approval.
+REVIEW_REQUIRED_ACTIONS: frozenset[str] = frozenset(
+    {
+        "scale_deployment",
+        "restart_deployment",
+    }
+)
+
 
 @dataclass(frozen=True)
 class PolicyEvaluationResult:
@@ -84,6 +93,16 @@ class PolicyEvaluator:
                 decision=decision,
                 initial_status=map_decision_to_contract_status(decision),
                 reason=f"Action '{action.action}' is not in the policy allowlist.",
+            )
+
+        if action.action in REVIEW_REQUIRED_ACTIONS:
+            decision = PolicyDecision.REVIEW
+            return PolicyEvaluationResult(
+                decision=decision,
+                initial_status=map_decision_to_contract_status(decision),
+                reason=(
+                    f"Action '{action.action}' requires mandatory server-enforced human approval."
+                ),
             )
 
         if constraints.requires_approval:

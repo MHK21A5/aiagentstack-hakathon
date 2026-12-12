@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, status
 
-from app.api.v1.contracts import get_contract_database
+from app.api.deps import get_contract_database, require_roles
 from app.db.database import ContractDatabase
 from app.schemas.v1.approvals import ApprovalRequest, ApprovalResponse
+from app.schemas.v1.auth import UserResponse, UserRole
 from app.schemas.v1.errors import ErrorResponse
 from app.services.approval_service import ApprovalService
 
@@ -36,7 +37,8 @@ def get_approval_service(
 )
 def submit_approval(
     payload: ApprovalRequest,
+    reviewer: UserResponse = Depends(require_roles(UserRole.APPROVER, UserRole.ADMIN)),
     service: ApprovalService = Depends(get_approval_service),
 ) -> ApprovalResponse:
     """Validate and atomically record an approval decision for a pending contract."""
-    return service.submit_approval(payload)
+    return service.submit_approval(payload, reviewer_username=reviewer.username)

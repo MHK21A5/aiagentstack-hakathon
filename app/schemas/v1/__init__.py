@@ -7,6 +7,7 @@ from app.schemas.v1.approvals import (
     ApprovalResponse,
     ApprovalStatus,
 )
+from app.schemas.v1.audit import AuditEventType, AuditLogEntry, AuditLogListResponse
 from app.schemas.v1.common import (
     API_VERSION_V1,
     MAX_EXPIRES_IN_SECONDS,
@@ -23,7 +24,11 @@ from app.schemas.v1.contracts import (
     ContractStatus,
 )
 from app.schemas.v1.errors import ErrorCode, ErrorDetail, ErrorResponse
-from app.schemas.v1.executions import ExecutionResponse, ExecutionStatus
+from app.schemas.v1.executions import (
+    ExecutionRequest,
+    ExecutionResponse,
+    ExecutionStatus,
+)
 
 __all__ = [
     "API_VERSION_V1",
@@ -36,6 +41,9 @@ __all__ = [
     "ApprovalRequest",
     "ApprovalResponse",
     "ApprovalStatus",
+    "AuditEventType",
+    "AuditLogEntry",
+    "AuditLogListResponse",
     "BaseContractModel",
     "ContractConstraints",
     "ContractCreate",
@@ -44,6 +52,7 @@ __all__ = [
     "ErrorCode",
     "ErrorDetail",
     "ErrorResponse",
+    "ExecutionRequest",
     "ExecutionResponse",
     "ExecutionStatus",
     "PolicyDecision",

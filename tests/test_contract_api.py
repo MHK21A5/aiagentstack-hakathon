@@ -15,6 +15,7 @@ from app.main import app
 from app.schemas.v1.contracts import ContractCreate, ContractResponse
 from app.schemas.v1.errors import ErrorCode, ErrorResponse
 from app.utils.digest import compute_contract_digest
+from tests.conftest import get_test_admin_headers
 
 FIXTURES_DIR = Path(__file__).resolve().parent.parent / "fixtures"
 
@@ -34,10 +35,13 @@ def _contract_create_payload(
 
 def test_create_contract_generates_uuid_version_utc_timestamps_and_server_digest() -> None:
     payload = _contract_create_payload(action_name="scale_deployment", requires_approval=True)
-    expected_digest = compute_contract_digest(ContractCreate.model_validate(payload), version=1)
+    # Server binds requested_by to the authenticated user's username
+    bound_payload = {**payload, "requested_by": "test-admin"}
+    expected_digest = compute_contract_digest(ContractCreate.model_validate(bound_payload), version=1)
 
     with TestClient(app) as client:
-        response = client.post("/api/v1/contracts", json=payload)
+        headers = get_test_admin_headers(client)
+        response = client.post("/api/v1/contracts", json=payload, headers=headers)
 
     assert response.status_code == 201
     body = response.json()
@@ -65,8 +69,9 @@ def test_create_contract_allow_and_block_policy_outcomes() -> None:
     block_payload = _contract_create_payload(action_name="delete_namespace", requires_approval=False)
 
     with TestClient(app) as client:
-        allow_resp = client.post("/api/v1/contracts", json=allow_payload)
-        block_resp = client.post("/api/v1/contracts", json=block_payload)
+        headers = get_test_admin_headers(client)
+        allow_resp = client.post("/api/v1/contracts", json=allow_payload, headers=headers)
+        block_resp = client.post("/api/v1/contracts", json=block_payload, headers=headers)
 
     assert allow_resp.status_code == 201
     allow_contract = ContractResponse.model_validate(allow_resp.json())
@@ -85,14 +90,16 @@ def test_client_cannot_inject_digest_or_server_fields() -> None:
     payload["digest"] = "sha256:" + ("0" * 64)
 
     with TestClient(app) as client:
-        response = client.post("/api/v1/contracts", json=payload)
+        headers = get_test_admin_headers(client)
+        response = client.post("/api/v1/contracts", json=payload, headers=headers)
 
     assert response.status_code == 422
 
 
 def test_list_contracts_returns_empty_list_when_database_empty() -> None:
     with TestClient(app) as client:
-        response = client.get("/api/v1/contracts")
+        headers = get_test_admin_headers(client)
+        response = client.get("/api/v1/contracts", headers=headers)
 
     assert response.status_code == 200
     assert response.json() == []
@@ -103,10 +110,11 @@ def test_list_and_get_contract_by_id_and_404_for_unknown() -> None:
     payload_two = _contract_create_payload(action_name="scale_deployment", requires_approval=True)
 
     with TestClient(app) as client:
-        created_one = client.post("/api/v1/contracts", json=payload_one).json()
-        created_two = client.post("/api/v1/contracts", json=payload_two).json()
+        headers = get_test_admin_headers(client)
+        created_one = client.post("/api/v1/contracts", json=payload_one, headers=headers).json()
+        created_two = client.post("/api/v1/contracts", json=payload_two, headers=headers).json()
 
-        list_resp = client.get("/api/v1/contracts")
+        list_resp = client.get("/api/v1/contracts", headers=headers)
         assert list_resp.status_code == 200
         listed = list_resp.json()
         assert len(listed) == 2
@@ -115,12 +123,12 @@ def test_list_and_get_contract_by_id_and_404_for_unknown() -> None:
         for item in listed:
             assert "requested_by" not in item
 
-        get_resp = client.get(f"/api/v1/contracts/{created_one['contract_id']}")
+        get_resp = client.get(f"/api/v1/contracts/{created_one['contract_id']}", headers=headers)
         assert get_resp.status_code == 200
         assert get_resp.json() == created_one
 
         missing_id = str(uuid4())
-        not_found_resp = client.get(f"/api/v1/contracts/{missing_id}")
+        not_found_resp = client.get(f"/api/v1/contracts/{missing_id}", headers=headers)
         assert not_found_resp.status_code == 404
         error_body = ErrorResponse.model_validate(not_found_resp.json())
         assert error_body.error.code == ErrorCode.CONTRACT_NOT_FOUND
@@ -137,13 +145,15 @@ def test_contract_persists_across_database_reconnection(
     )
 
     with TestClient(app) as first_client:
-        create_resp = first_client.post("/api/v1/contracts", json=payload)
+        headers1 = get_test_admin_headers(first_client)
+        create_resp = first_client.post("/api/v1/contracts", json=payload, headers=headers1)
         assert create_resp.status_code == 201
         created = create_resp.json()
 
     # Reconnect via a fresh TestClient lifecycle against the same SQLite file
     with TestClient(app) as second_client:
-        get_resp = second_client.get(f"/api/v1/contracts/{created['contract_id']}")
+        headers2 = get_test_admin_headers(second_client)
+        get_resp = second_client.get(f"/api/v1/contracts/{created['contract_id']}", headers=headers2)
         assert get_resp.status_code == 200
         fetched = ContractResponse.model_validate(get_resp.json())
 

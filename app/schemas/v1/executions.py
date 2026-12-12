@@ -24,6 +24,15 @@ class ExecutionStatus(str, Enum):
     UNKNOWN = "UNKNOWN"
 
 
+class ExecutionRequest(BaseContractModel):
+    """Request payload to execute an existing authorized contract."""
+
+    contract_id: UUID = Field(
+        ...,
+        description="UUID of the contract to execute.",
+    )
+
+
 class ExecutionResponse(BaseContractModel):
     """Result envelope describing a single execution attempt for an active contract."""
 
