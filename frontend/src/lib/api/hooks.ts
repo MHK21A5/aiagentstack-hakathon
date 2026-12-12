@@ -12,6 +12,7 @@ export const apiKeys = {
   approvals: ['agentshield', 'approvals'] as const,
   audit: ['agentshield', 'audit'] as const,
   clusterDeployment: ['agentshield', 'cluster', 'deployment'] as const,
+  executions: ['agentshield', 'executions'] as const,
 }
 
 export function useContractQuery() {
@@ -20,6 +21,15 @@ export function useContractQuery() {
     queryFn: () => apiClient.getContract(),
     refetchInterval: POLL_INTERVAL_MS,
     staleTime: POLL_INTERVAL_MS * 2,
+  })
+}
+
+export function useExecutionsQuery() {
+  return useQuery({
+    queryKey: apiKeys.executions,
+    queryFn: () => apiClient.getExecutions(),
+    refetchInterval: POLL_INTERVAL_MS,
+    staleTime: POLL_INTERVAL_MS,
   })
 }
 
@@ -60,11 +70,13 @@ export function useRevokeContractMutation() {
 export function useStartRunMutation() {
   const queryClient = useQueryClient()
   return useMutation({
-      mutationFn: (contractId: string) => apiClient.startRun(contractId),
+      mutationFn: (request: { contractId: string; objective?: string }) =>
+        apiClient.startRun(request.contractId, request.objective),
     onSuccess: (data) => {
       queryClient.setQueryData(apiKeys.contract, data)
       queryClient.invalidateQueries({ queryKey: apiKeys.contract })
       queryClient.invalidateQueries({ queryKey: apiKeys.audit })
+      queryClient.invalidateQueries({ queryKey: apiKeys.executions })
     },
   })
 }

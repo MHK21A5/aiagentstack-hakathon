@@ -10,6 +10,7 @@ import type {
   ClusterDeploymentStatus,
   ContractCreatePayload,
   ContractInfo,
+  ExecutionResponse,
 } from './types'
 
 export const FIXTURE_DATA_LABEL = 'FIXTURE DATA'
@@ -183,7 +184,7 @@ export const fixtureTransport = {
     return structuredClone(contractState)
   },
 
-  async startRun(objective: string): Promise<ContractInfo> {
+  async startRun(objective: string, _executionNote?: string): Promise<ContractInfo> {
     if (contractState.status !== 'ACTIVE') {
       throw new Error(`Cannot start run: contract is ${contractState.status}`)
     }
@@ -204,6 +205,10 @@ export const fixtureTransport = {
     ]
     void objective
     return structuredClone(contractState)
+  },
+
+  async getExecutions(): Promise<ExecutionResponse[]> {
+    return []
   },
 
   async getApprovals(): Promise<ApprovalAction[]> {

@@ -31,6 +31,12 @@ class ExecutionRequest(BaseContractModel):
         ...,
         description="UUID of the contract to execute.",
     )
+    objective: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=500,
+        description="Optional audit context; it never changes the contract-authorized action.",
+    )
 
 
 class ExecutionResponse(BaseContractModel):

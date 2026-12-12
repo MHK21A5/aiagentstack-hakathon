@@ -20,6 +20,7 @@ import {
   isGatewayUnreachableError,
   useClusterDeploymentQuery,
   useContractQuery,
+  useExecutionsQuery,
   useRevokeContractMutation,
   useStartRunMutation,
   type ContractStatus,
@@ -41,6 +42,8 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import {
   Card,
   CardContent,
@@ -131,6 +134,12 @@ function RunStateBadge({ state }: { state: RunState }) {
       className:
         'border-zinc-500/40 bg-zinc-500/15 text-zinc-700 dark:text-zinc-300',
     },
+    PENDING: {
+      label: 'PENDING',
+      icon: Clock,
+      className:
+        'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300',
+    },
     RUNNING: {
       label: 'RUNNING',
       icon: PlayCircle,
@@ -207,8 +216,10 @@ export function ControlPage() {
   const revokeMutation = useRevokeContractMutation()
   const startRunMutation = useStartRunMutation()
   const clusterQuery = useClusterDeploymentQuery()
+  const executionsQuery = useExecutionsQuery()
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [objective, setObjective] = useState('')
 
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000)
@@ -223,6 +234,10 @@ export function ControlPage() {
   const isRevoked = contract?.status === 'REVOKED'
   const isUnknown = contract?.status === 'UNKNOWN'
   const isActiveContract = contract?.status === 'ACTIVE' && !isExpired
+  const latestExecution = executionsQuery.data?.find(
+    (execution) => execution.contract_id === contract?.id
+  )
+  const displayedRunState = latestExecution?.status ?? contract?.runState ?? 'NOT_STARTED'
   const showStale = !isLoading && !isError && isStale && !isFetching
 
   const isRevokeUnavailable = isEndpointUnavailableError(revokeMutation.error)
@@ -254,8 +269,9 @@ export function ControlPage() {
   const handleStartRun = (e: React.FormEvent) => {
     e.preventDefault()
     if (!isActiveContract || !contract || startRunMutation.isPending) return
-    startRunMutation.mutate(contract.id, {
+    startRunMutation.mutate({ contractId: contract.id, objective: objective.trim() || undefined }, {
       onSuccess: (result) => {
+        setObjective('')
         toast.info(`Contract execution finished: ${result.runState}.`)
       },
       onError: (err) => {
@@ -492,7 +508,7 @@ export function ControlPage() {
                     {isLoading ? (
                       <Skeleton className='h-6 w-28' />
                     ) : contract ? (
-                      <RunStateBadge state={contract.runState} />
+                      <RunStateBadge state={displayedRunState} />
                     ) : null}
                   </CardTitle>
                 </CardHeader>
@@ -507,6 +523,19 @@ export function ControlPage() {
                   ) : (
                     <Skeleton className='h-4 w-32' />
                   )}
+                  {latestExecution && (
+                    <div className='mt-2 space-y-1'>
+                      <p>Execution ID: <code className='font-mono'>{latestExecution.execution_id}</code></p>
+                      {latestExecution.result && (
+                        <p>
+                          Rollout ready / desired:{' '}
+                          {String(latestExecution.result.ready ?? '—')} / {String(latestExecution.result.desired ?? '—')}
+                          {' · '}Complete: {String(latestExecution.result.rollout_complete ?? '—')}
+                        </p>
+                      )}
+                      {latestExecution.error && <p className='text-destructive'>{latestExecution.error.message}</p>}
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             </div>
@@ -514,12 +543,21 @@ export function ControlPage() {
             <Card>
               <form onSubmit={handleStartRun}>
                 <CardHeader>
-                  <CardTitle className='text-base'>Execute Contract</CardTitle>
+                  <CardTitle className='text-base'>Start Run</CardTitle>
                   <CardDescription>
-                    Execute the active contract’s approved write action through the gateway.
+                    Execute the action authorized by the active contract. The objective is recorded as context only and cannot change that action.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className='space-y-2'>
+                  <Label htmlFor='run-objective'>Objective</Label>
+                  <Input
+                    id='run-objective'
+                    value={objective}
+                    onChange={(event) => setObjective(event.target.value)}
+                    placeholder='e.g., Restore demo-app to the approved replica count'
+                    maxLength={500}
+                    disabled={!isActiveContract || startRunMutation.isPending}
+                  />
                   <p className='text-sm'>
                     Action: <code className='font-mono'>{contract?.tools[0] ?? '—'}</code>
                     {' · '}Target: <code className='font-mono'>{contract?.target ?? '—'}</code>
@@ -543,7 +581,7 @@ export function ControlPage() {
                 <CardFooter className='flex justify-end border-t pt-4'>
                   <Button type='submit' disabled={!canStartRun} className='gap-1.5'>
                     <Play className='size-3.5' aria-hidden='true' />
-                    {startRunMutation.isPending ? 'Executing...' : 'Execute'}
+                    {startRunMutation.isPending ? 'Starting...' : 'Start'}
                   </Button>
                 </CardFooter>
               </form>
@@ -589,6 +627,11 @@ export function ControlPage() {
                     {clusterQuery.error instanceof Error
                       ? clusterQuery.error.message
                       : 'Failed to load cluster status'}
+                  </p>
+                ) : clusterQuery.data?.decision === 'BLOCK' ? (
+                  <p className='rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200'>
+                    Gateway denied this read ({clusterQuery.data.reason_code}).
+                    Configure an active, approved get_deployments contract for the gateway.
                   </p>
                 ) : clusterQuery.data ? (
                   <div className='space-y-3 text-xs'>

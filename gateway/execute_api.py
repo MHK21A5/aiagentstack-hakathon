@@ -16,7 +16,9 @@ from gateway.k8s_writes import KubernetesWriteAdapter
 
 
 class ExecuteRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
+    # UUIDs arrive as JSON strings; Gateway write models enforce strict
+    # argument validation after this transport envelope is parsed.
+    model_config = ConfigDict(extra="forbid")
     contract_id: UUID
     tool: str
     arguments: dict[str, Any]

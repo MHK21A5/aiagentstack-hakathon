@@ -58,7 +58,10 @@ def test_successful_execution_of_allow_contract_and_audit_events(
 
         exec_resp = client.post(
             "/api/v1/executions",
-            json={"contract_id": str(contract.contract_id)},
+            json={
+                "contract_id": str(contract.contract_id),
+                "objective": "Check the approved demo-app remediation",
+            },
             headers=headers,
         )
         assert exec_resp.status_code == 201
@@ -66,6 +69,7 @@ def test_successful_execution_of_allow_contract_and_audit_events(
         assert execution.status == ExecutionStatus.SUCCEEDED
         assert execution.result is not None
         assert execution.result["simulated"] is True
+        assert execution.result["parameters"] == contract.action.parameters
         assert execution.error is None
 
         # Retrieval & listing
@@ -79,6 +83,11 @@ def test_successful_execution_of_allow_contract_and_audit_events(
         event_types = {item.event_type for item in logs.items}
         assert AuditEventType.EXECUTION_STARTED in event_types
         assert AuditEventType.EXECUTION_SUCCEEDED in event_types
+        success_event = next(
+            item for item in logs.items
+            if item.event_type == AuditEventType.EXECUTION_SUCCEEDED
+        )
+        assert success_event.metadata["execution_note"] == "Check the approved demo-app remediation"
 
 
 def test_block_and_unapproved_review_and_revoked_contracts_cannot_execute(

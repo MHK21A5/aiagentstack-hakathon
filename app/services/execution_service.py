@@ -62,6 +62,7 @@ class ExecutionService:
         *,
         contract_id: UUID,
         actor: UserResponse,
+        execution_note: str | None = None,
         timeout_seconds: float = 30.0,
     ) -> ExecutionResponse:
         """Validate, atomically claim, execute in sandbox, and audit a contract."""
@@ -195,7 +196,10 @@ class ExecutionService:
                         contract_status=contract.status,
                         execution_status=ExecutionStatus.RUNNING,
                         reason="Execution claimed and dispatched to isolated sandbox.",
-                        metadata={"execution_id": str(execution_id)},
+                        metadata={
+                            "execution_id": str(execution_id),
+                            **({"execution_note": execution_note} if execution_note else {}),
+                        },
                         timestamp=now,
                     )
                     self._audit_service.record_event(started_audit, conn=conn)
@@ -279,6 +283,7 @@ class ExecutionService:
                 reason=audit_reason,
                 metadata={
                     "execution_id": str(execution_id),
+                    **({"execution_note": execution_note} if execution_note else {}),
                     **({"error_code": final_error.code.value} if final_error else {}),
                 },
                 timestamp=finished_at,

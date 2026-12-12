@@ -37,6 +37,7 @@ export type ActionState =
 
 export type RunState =
   | 'NOT_STARTED'
+  | 'PENDING'
   | 'RUNNING'
   | 'SUCCEEDED'
   | 'FAILED'
@@ -218,4 +219,5 @@ export interface ApproveResponse {
 
 export interface StartRunRequest {
   contract_id: string
+  objective?: string
 }

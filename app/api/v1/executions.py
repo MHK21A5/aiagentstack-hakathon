@@ -60,7 +60,11 @@ def execute_contract(
     service: ExecutionService = Depends(get_execution_service),
 ) -> ExecutionResponse:
     """Validate all security invariants and execute an authorized contract."""
-    return service.execute_contract(contract_id=payload.contract_id, actor=actor)
+    return service.execute_contract(
+        contract_id=payload.contract_id,
+        actor=actor,
+        execution_note=payload.objective,
+    )
 
 
 @router.get(

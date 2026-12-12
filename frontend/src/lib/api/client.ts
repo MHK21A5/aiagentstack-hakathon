@@ -12,6 +12,7 @@ import type {
   ContractInfo,
   ContractResponse,
   Decision,
+  ExecutionResponse,
   ErrorResponse,
   TransportMode,
 } from './types'
@@ -278,12 +279,10 @@ const realTransport = {
     return mapContractResponseToInfo(data)
   },
 
-  async startRun(contractId: string): Promise<ContractInfo> {
-    const { data: execution } = await requestJson<{
-      status: 'NOT_STARTED' | 'PENDING' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'BLOCKED' | 'UNKNOWN'
-    }>('/v1/executions', {
+  async startRun(contractId: string, objective?: string): Promise<ContractInfo> {
+    const { data: execution } = await requestJson<ExecutionResponse>('/v1/executions', {
       method: 'POST',
-      body: JSON.stringify({ contract_id: contractId }),
+      body: JSON.stringify({ contract_id: contractId, ...(objective ? { objective } : {}) }),
     })
     const { data: updatedContract } = await requestJson<ContractResponse>(
       `/v1/contracts/${encodeURIComponent(contractId)}`
@@ -292,6 +291,11 @@ const realTransport = {
       ...mapContractResponseToInfo(updatedContract),
       runState: execution.status === 'PENDING' ? 'NOT_STARTED' : execution.status,
     }
+  },
+
+  async getExecutions(): Promise<ExecutionResponse[]> {
+    const { data } = await requestJson<ExecutionResponse[]>('/v1/executions')
+    return data
   },
 
   async getApprovals(): Promise<ApprovalAction[]> {
