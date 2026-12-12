@@ -162,7 +162,7 @@ export const fixtureTransport = {
     return structuredClone(contractState)
   },
 
-  async confirmContract(): Promise<ContractInfo> {
+  async confirmContract(_contractId?: string): Promise<ContractInfo> {
     contractState = {
       ...contractState,
       confirmed: true,

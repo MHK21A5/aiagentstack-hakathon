@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { selectWorkingContract } from './client'
+import { selectContractForConfirmation, selectWorkingContract } from './client'
 import type { ContractResponse } from './types'
 
 function makeContract(
@@ -77,5 +77,34 @@ describe('selectWorkingContract', () => {
     const result = selectWorkingContract([revoked, active, pending])
     expect(result.selected?.contract_id).toBe(pending.contract_id)
     expect(result.otherCount).toBe(2)
+  })
+})
+
+describe('selectContractForConfirmation', () => {
+  it('confirms the requested contract instead of another pending contract', () => {
+    const olderPending = makeContract({
+      contract_id: '11111111-1111-1111-1111-111111111111',
+      status: 'PENDING_APPROVAL',
+      created_at: '2026-12-12T01:00:00Z',
+    })
+    const selectedPending = makeContract({
+      contract_id: '22222222-2222-2222-2222-222222222222',
+      status: 'PENDING_APPROVAL',
+      created_at: '2026-12-12T02:00:00Z',
+    })
+
+    expect(
+      selectContractForConfirmation([olderPending, selectedPending], selectedPending.contract_id)
+    ).toBe(selectedPending)
+  })
+
+  it('does not select a different pending contract when the requested ID is unknown', () => {
+    const pending = makeContract({
+      contract_id: '11111111-1111-1111-1111-111111111111',
+      status: 'PENDING_APPROVAL',
+    })
+    expect(
+      selectContractForConfirmation([pending], '22222222-2222-2222-2222-222222222222')
+    ).toBeNull()
   })
 })

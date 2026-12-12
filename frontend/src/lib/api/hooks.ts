@@ -48,7 +48,7 @@ export function useCreateContractMutation() {
 export function useConfirmContractMutation() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () => apiClient.confirmContract(),
+    mutationFn: (contractId?: string) => apiClient.confirmContract(contractId),
     onSuccess: (data) => {
       queryClient.setQueryData(apiKeys.contract, data)
       queryClient.invalidateQueries({ queryKey: apiKeys.contract })

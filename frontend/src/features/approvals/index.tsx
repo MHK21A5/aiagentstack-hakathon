@@ -57,6 +57,21 @@ function formatRemaining(deadlineIso: string, nowMs: number): string {
   return `${mins}:${secs} remaining`
 }
 
+export function ApprovalNextStepNotice() {
+  return (
+    <Alert className='mb-4'>
+      <AlertTitle>Approval recorded</AlertTitle>
+      <AlertDescription>
+        Consent is recorded; it does not start execution. Go to Control and
+        press Execute Contract to start the approved action.
+      </AlertDescription>
+      <a className='mt-2 inline-flex text-sm font-semibold underline' href='/control'>
+        Go to Control
+      </a>
+    </Alert>
+  )
+}
+
 export function ApprovalsPage() {
   const {
     data: approvals,
@@ -75,6 +90,7 @@ export function ApprovalsPage() {
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [rejectTarget, setRejectTarget] = useState<ApprovalAction | null>(null)
   const [revokeOpen, setRevokeOpen] = useState(false)
+  const [approvalRecorded, setApprovalRecorded] = useState(false)
 
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000)
@@ -148,10 +164,8 @@ export function ApprovalsPage() {
       },
       {
         onSuccess: (res) => {
-          // HTTP 202 / APPROVED means queued, never SUCCEEDED
-          toast.info(
-            `Action ${action.id} queued (${res.state}) — pending execution`
-          )
+          setApprovalRecorded(true)
+          toast.info(`Consent recorded (${res.state}). Start execution from Control.`)
         },
         onError: (err) => {
           toast.error(
@@ -228,6 +242,7 @@ export function ApprovalsPage() {
     <>
       <AgentShieldHeader title='Approvals' />
       <Main>
+        {approvalRecorded && <ApprovalNextStepNotice />}
         <div className='mb-6 flex flex-wrap items-center justify-between gap-4'>
           <div>
             <h1 className='text-2xl font-bold tracking-tight'>
@@ -547,7 +562,7 @@ export function ApprovalsPage() {
                       {isBusy
                         ? 'Submitting...'
                         : canApprove
-                          ? 'Approve Once & Execute'
+                          ? 'Approve Once'
                           : 'Approve Once'}
                     </Button>
                   </CardFooter>

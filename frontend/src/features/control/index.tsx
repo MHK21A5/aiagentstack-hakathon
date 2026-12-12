@@ -265,11 +265,17 @@ export function ExecutionMonitorDetails({
             {' · '}ID: <code className='font-mono'>{latestSuccessful.execution_id}</code>
           </p>
           {latestSuccessful.result && (
-            <p>
-              Rollout ready / desired: {String(latestSuccessful.result.ready ?? '—')} / {String(latestSuccessful.result.desired ?? '—')}
-              {' · '}Available: {String(latestSuccessful.result.available ?? '—')}
-              {' · '}Complete: {String(latestSuccessful.result.rollout_complete ?? '—')}
-            </p>
+            <div className='space-y-1'>
+              <p className='font-mono text-xs'>
+                Gateway reason: {String(latestSuccessful.result.reason_code ?? '—')}
+              </p>
+              <p>
+                Rollout ready / desired: {String(latestSuccessful.result.ready ?? '—')} / {String(latestSuccessful.result.desired ?? '—')}
+                {' · '}Available: {String(latestSuccessful.result.available ?? '—')}
+                {' · '}Updated: {String(latestSuccessful.result.updated ?? '—')}
+                {' · '}Complete: {String(latestSuccessful.result.rollout_complete ?? '—')}
+              </p>
+            </div>
           )}
         </div>
       )}
@@ -280,8 +286,19 @@ export function ExecutionMonitorDetails({
               ? 'Replay blocked (original run succeeded)'
               : `Latest attempt: ${latestAttempt.status}`}
           </p>
+          {latestAttempt.result && (
+            <p data-testid='gateway-attempt-result' className='font-mono text-xs'>
+              Gateway {String(latestAttempt.result.gateway_status ?? latestAttempt.status)}
+              {' · '}Reason: {String(latestAttempt.result.reason_code ?? latestAttempt.error?.details?.reason_code ?? latestAttempt.error?.code ?? '—')}
+              {' · '}Ready / desired: {String(latestAttempt.result.ready ?? '—')} / {String(latestAttempt.result.desired ?? '—')}
+              {' · '}Available: {String(latestAttempt.result.available ?? '—')}
+              {' · '}Updated: {String(latestAttempt.result.updated ?? '—')}
+              {' · '}Complete: {String(latestAttempt.result.rollout_complete ?? '—')}
+            </p>
+          )}
           {latestAttempt.error && (
             <p className='text-destructive'>
+              <span className='font-mono'>{latestAttempt.error.code}: </span>
               <span data-testid='execution-error'>{latestAttempt.error.message}</span>
             </p>
           )}
@@ -468,7 +485,7 @@ export function ControlPage() {
       {
         onSuccess: (res) => {
           toast.info(
-            `Action ${action.id} (${res.state}) — queued for execution`
+            `Consent recorded (${res.state}). Press Execute Contract to start the action.`
           )
         },
         onError: (err) => {
@@ -1181,7 +1198,7 @@ export function ControlPage() {
                         <Check className='size-4' aria-hidden='true' />
                         {pendingIds[pendingApproval.id]
                           ? 'Submitting...'
-                          : 'Approve once & Execute'}
+                          : 'Approve Once'}
                       </Button>
                     </>
                   ) : (

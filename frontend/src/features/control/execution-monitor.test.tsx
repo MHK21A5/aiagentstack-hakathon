@@ -11,9 +11,11 @@ describe('Control execution monitor', () => {
       contract_id: 'contract-demo',
       status: 'SUCCEEDED',
       result: {
+        reason_code: 'DISPATCHED',
         desired: 2,
         ready: 2,
         available: 2,
+        updated: 2,
         rollout_complete: true,
       },
     }
@@ -46,6 +48,8 @@ describe('Control execution monitor', () => {
     await expect
       .element(getByText(/Rollout ready \/ desired: 2 \/ 2/))
       .toBeInTheDocument()
+    await expect.element(getByText(/Gateway reason: DISPATCHED/)).toBeInTheDocument()
+    await expect.element(getByText(/Updated: 2/)).toBeInTheDocument()
   })
 
   it('renders hostile objective and error strings as text, not markup', async () => {
@@ -63,5 +67,40 @@ describe('Control execution monitor', () => {
 
     await expect.element(getByTestId('objective-value')).toHaveTextContent(objective)
     await expect.element(getByTestId('execution-error')).toHaveTextContent(error)
+  })
+
+  it('shows gateway reason and partial rollout counts for an unknown attempt', async () => {
+    const attempt: ExecutionResponse = {
+      execution_id: 'execution-progressing',
+      contract_id: 'contract-demo',
+      status: 'UNKNOWN',
+      result: {
+        gateway_status: 'progressing',
+        reason_code: 'DISPATCHED',
+        desired: 3,
+        ready: 2,
+        available: 2,
+        updated: 3,
+        rollout_complete: false,
+      },
+      error: {
+        code: 'EXECUTION_FAILED',
+        message: 'Gateway rollout is still progressing.',
+        details: { reason_code: 'DISPATCHED' },
+      },
+    }
+    const { getByTestId } = await render(
+      <ExecutionMonitorDetails objective='' latestAttempt={attempt} />
+    )
+
+    await expect.element(getByTestId('gateway-attempt-result')).toHaveTextContent(
+      'Reason: DISPATCHED'
+    )
+    await expect.element(getByTestId('gateway-attempt-result')).toHaveTextContent(
+      'Ready / desired: 2 / 3'
+    )
+    await expect.element(getByTestId('gateway-attempt-result')).toHaveTextContent(
+      'Complete: false'
+    )
   })
 })

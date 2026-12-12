@@ -223,6 +223,21 @@ export function selectWorkingContract(contracts: ContractResponse[]): {
   }
 }
 
+export function selectContractForConfirmation(
+  contracts: ContractResponse[],
+  contractId?: string
+): ContractResponse | null {
+  if (contractId) {
+    return contracts.find((contract) => contract.contract_id === contractId) ?? null
+  }
+  return (
+    contracts.find((contract) => contract.status === 'PENDING_APPROVAL') ??
+    contracts.find((contract) => contract.status === 'ACTIVE') ??
+    contracts[0] ??
+    null
+  )
+}
+
 const realTransport = {
   async getContract(): Promise<ContractInfo | null> {
     const { data } = await requestJson<ContractResponse[]>('/v1/contracts')
@@ -244,15 +259,18 @@ const realTransport = {
     return mapContractResponseToInfo(data)
   },
 
-  async confirmContract(): Promise<ContractInfo> {
+  async confirmContract(contractId?: string): Promise<ContractInfo> {
     const { data } = await requestJson<ContractResponse[]>('/v1/contracts')
-    const pending = data.find((c) => c.status === 'PENDING_APPROVAL')
+    const selected = selectContractForConfirmation(data, contractId)
+    const pending = selected?.status === 'PENDING_APPROVAL' ? selected : null
     if (!pending) {
-      const active = data.find((c) => c.status === 'ACTIVE') ?? data[0]
-      if (!active) {
+      if (selected?.status === 'ACTIVE') {
+        return mapContractResponseToInfo(selected)
+      }
+      if (!selected) {
         throw new Error('No contract available to confirm')
       }
-      return mapContractResponseToInfo(active)
+      throw new Error('Selected contract is not awaiting approval')
     }
 
     await requestJson<ApprovalResponse>('/v1/approvals', {
