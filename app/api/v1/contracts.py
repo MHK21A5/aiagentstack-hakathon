@@ -20,6 +20,7 @@ from app.schemas.v1.contracts import ContractCreate, ContractResponse, ContractS
 from app.schemas.v1.errors import ErrorResponse
 from app.services.audit_service import AuditService
 from app.services.contract_service import ContractService
+from app.services.monitor_authority import MONITOR_PRINCIPAL
 
 router = APIRouter(prefix="/contracts", tags=["Contracts"])
 
@@ -48,6 +49,11 @@ def create_contract(
     service: ContractService = Depends(get_contract_service),
 ) -> ContractResponse:
     """Validate, bind identity, policy-evaluate, digest, and persist a new contract."""
+    if payload.agent.agent_id == MONITOR_PRINCIPAL:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Reserved system principal cannot be used through the public API.",
+        )
     bound_agent = payload.agent
     if current_user.role == UserRole.AGENT:
         bound_agent = payload.agent.model_copy(

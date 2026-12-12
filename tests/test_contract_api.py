@@ -64,6 +64,18 @@ def test_create_contract_generates_uuid_version_utc_timestamps_and_server_digest
     assert "requested_by" not in body
 
 
+def test_public_contract_api_rejects_reserved_monitor_principal() -> None:
+    payload = _contract_create_payload(action_name="get_deployments", requires_approval=False)
+    payload["agent"]["agent_id"] = "system:monitor"
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/contracts",
+            json=payload,
+            headers=get_test_admin_headers(client),
+        )
+    assert response.status_code == 403
+
+
 def test_create_contract_allow_and_block_policy_outcomes() -> None:
     allow_payload = _contract_create_payload(action_name="get_pods", requires_approval=False)
     block_payload = _contract_create_payload(action_name="delete_namespace", requires_approval=False)
