@@ -37,6 +37,7 @@ export type ActionState =
 
 export type RunState =
   | 'NOT_STARTED'
+  | 'PENDING'
   | 'RUNNING'
   | 'SUCCEEDED'
   | 'FAILED'
@@ -52,6 +53,7 @@ export type ErrorCode =
   | 'VALIDATION_ERROR'
   | 'POLICY_BLOCKED'
   | 'CONTRACT_NOT_FOUND'
+  | 'AUDIT_EVENT_NOT_FOUND'
   | 'CONTRACT_EXPIRED'
   | 'CONTRACT_REVOKED'
   | 'CONTRACT_NOT_ACTIVE'

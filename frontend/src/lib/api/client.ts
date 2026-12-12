@@ -290,7 +290,7 @@ const realTransport = {
     )
     return {
       ...mapContractResponseToInfo(updatedContract),
-      runState: execution.status === 'PENDING' ? 'NOT_STARTED' : execution.status,
+      runState: execution.status,
     }
   },
 

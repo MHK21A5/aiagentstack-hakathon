@@ -131,6 +131,12 @@ function RunStateBadge({ state }: { state: RunState }) {
       className:
         'border-zinc-500/40 bg-zinc-500/15 text-zinc-700 dark:text-zinc-300',
     },
+    PENDING: {
+      label: 'PENDING',
+      icon: Clock,
+      className:
+        'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300',
+    },
     RUNNING: {
       label: 'RUNNING',
       icon: PlayCircle,

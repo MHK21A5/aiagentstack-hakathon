@@ -100,7 +100,16 @@ if (!rawBase) {
   )
   process.exit(1)
 }
-const baseUrl = rawBase.replace(/\/+$/, '')
+const cleanedBase = rawBase.replace(/\/+$/, '')
+const originBase = cleanedBase.startsWith('/')
+  ? (process.env.CONTRACT_CHECK_ORIGIN?.trim() || 'http://127.0.0.1:8000').replace(
+      /\/+$/,
+      ''
+    )
+  : cleanedBase.endsWith('/api')
+    ? cleanedBase.slice(0, -4)
+    : cleanedBase
+const authToken = process.env.AGENTSHIELD_TOKEN?.trim()
 
 const checks: Array<{ path: string; schema: z.ZodTypeAny }> = [
   { path: '/api/v1/health', schema: HealthResponseSchema },
@@ -112,10 +121,13 @@ const results: CheckResult[] = []
 let hasFailure = false
 
 for (const check of checks) {
-  const url = `${baseUrl}${check.path}`
+  const url = `${originBase}${check.path}`
   try {
     const res = await fetch(url, {
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      },
     })
     if (!res.ok) {
       hasFailure = true
