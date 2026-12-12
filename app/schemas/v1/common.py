@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt
 API_VERSION_V1: Literal["v1"] = "v1"
 
 MIN_EXPIRES_IN_SECONDS = 1
-MAX_EXPIRES_IN_SECONDS = 86_400  # 24 hours
+MAX_EXPIRES_IN_SECONDS = 1_800  # 30 minutes
 MIN_EXECUTIONS = 1
 
 

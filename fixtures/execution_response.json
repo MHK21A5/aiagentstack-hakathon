@@ -3,8 +3,8 @@
   "contract_id": "550e8400-e29b-41d4-a716-446655440000",
   "status": "SUCCEEDED",
   "result": {
-    "namespace": "prod-checkout",
-    "target": "deployment/checkout-api",
+  "namespace": "demo",
+  "target": "deployment/demo-app",
     "previous_replicas": 2,
     "current_replicas": 3
   },

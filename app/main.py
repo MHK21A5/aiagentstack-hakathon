@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+import os
 from typing import Literal
 
 from fastapi import APIRouter, FastAPI, Request, status
@@ -14,6 +15,7 @@ from pydantic import Field
 from app.api.deps import AuthorizationDeniedError
 from app.api.v1.admin import router as admin_v1_router
 from app.api.v1.approvals import router as approvals_v1_router
+from app.api.v1.authority import mount_authority_router
 from app.api.v1.audit import router as audit_v1_router
 from app.api.v1.auth import router as auth_v1_router
 from app.api.v1.cluster import router as cluster_v1_router
@@ -265,3 +267,4 @@ v1_router.include_router(audit_v1_router)
 v1_router.include_router(cluster_v1_router)
 v1_router.include_router(cluster_v1_router)
 app.include_router(v1_router)
+mount_authority_router(app, os.environ.get("GATEWAY_SHARED_SECRET"))

@@ -19,11 +19,12 @@ services:
       context: ..
       dockerfile: app/Dockerfile
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     env_file:
       - .env.example
     environment:
       AGENTSHIELD_DB_PATH: /app/data/agentshield.db
+      GATEWAY_SHARED_SECRET: ${GATEWAY_SHARED_SECRET:?Set GATEWAY_SHARED_SECRET, for example from --env-file .env.example}
     volumes:
       - agentshield_data:/app/data
     depends_on:
@@ -41,6 +42,9 @@ services:
     environment:
       GATEWAY_HOST: 0.0.0.0
       GATEWAY_PORT: "9000"
+      GATEWAY_SHARED_SECRET: ${GATEWAY_SHARED_SECRET:?Set GATEWAY_SHARED_SECRET, for example from --env-file .env.example}
+      AGENTSHIELD_BACKEND_URL: ${AGENTSHIELD_BACKEND_URL:-http://backend:8000}
+      AGENTSHIELD_CONTRACT_ID: ${AGENTSHIELD_CONTRACT_ID:?Set AGENTSHIELD_CONTRACT_ID}
       GATEWAY_KUBECONFIG: /run/secrets/gateway.kubeconfig
     volumes:
       - ./gateway.kubeconfig:/run/secrets/gateway.kubeconfig:ro

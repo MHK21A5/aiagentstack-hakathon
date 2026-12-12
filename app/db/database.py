@@ -54,6 +54,19 @@ CREATE TABLE IF NOT EXISTS approvals (
 );
 """
 
+_CREATE_AUTHORITY_CLAIMS_TABLE_SQL = """
+CREATE TABLE IF NOT EXISTS authority_claims (
+    action_id TEXT PRIMARY KEY,
+    contract_id TEXT NOT NULL,
+    contract_version INTEGER NOT NULL,
+    tool TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('read', 'write')),
+    arguments_digest TEXT NOT NULL,
+    claimed_at TEXT NOT NULL,
+    FOREIGN KEY (contract_id) REFERENCES contracts(contract_id)
+);
+"""
+
 _CREATE_USERS_TABLE_SQL = """
 CREATE TABLE IF NOT EXISTS users (
     user_id TEXT PRIMARY KEY,
@@ -204,6 +217,7 @@ class ContractDatabase:
             conn.execute(_CREATE_USERS_TABLE_SQL)
             conn.execute(_CREATE_CONTRACTS_TABLE_SQL)
             conn.execute(_CREATE_APPROVALS_TABLE_SQL)
+            conn.execute(_CREATE_AUTHORITY_CLAIMS_TABLE_SQL)
             conn.execute(_CREATE_EXECUTIONS_TABLE_SQL)
             conn.execute(_CREATE_AUDIT_LOGS_TABLE_SQL)
             for index_sql in _CREATE_INDEXES_SQL:
@@ -375,6 +389,48 @@ class ContractDatabase:
         if row is None:
             return None
         return self._row_to_approval(row)
+
+    def get_authority_claim_in_tx(
+        self,
+        conn: sqlite3.Connection,
+        action_id: str,
+    ) -> sqlite3.Row | None:
+        """Retrieve a gateway claim while its caller holds the write transaction."""
+        return conn.execute(
+            "SELECT * FROM authority_claims WHERE action_id = ?",
+            (action_id,),
+        ).fetchone()
+
+    def insert_authority_claim_in_tx(
+        self,
+        conn: sqlite3.Connection,
+        *,
+        action_id: str,
+        contract_id: UUID,
+        contract_version: int,
+        tool: str,
+        kind: str,
+        arguments_digest: str,
+        claimed_at: datetime,
+    ) -> None:
+        """Persist a unique gateway action claim inside the caller's transaction."""
+        conn.execute(
+            """
+            INSERT INTO authority_claims (
+                action_id, contract_id, contract_version, tool, kind,
+                arguments_digest, claimed_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                action_id,
+                str(contract_id),
+                contract_version,
+                tool,
+                kind,
+                arguments_digest,
+                claimed_at.astimezone(timezone.utc).isoformat(),
+            ),
+        )
 
     def insert_approval_in_tx(
         self,

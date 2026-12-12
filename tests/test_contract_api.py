@@ -165,8 +165,8 @@ def test_contract_persists_across_database_reconnection(
     assert reopened.agent.agent_id == payload["agent"]["agent_id"]
     assert reopened.agent.agent_name == payload["agent"]["agent_name"]
     assert reopened.action.action == "scale_deployment"
-    assert reopened.action.target == "deployment/checkout-api"
-    assert reopened.action.namespace == "prod-checkout"
+    assert reopened.action.target == "deployment/demo-app"
+    assert reopened.action.namespace == "demo"
     assert reopened.action.parameters == payload["action"]["parameters"]
     assert reopened.constraints.requires_approval is True
     assert reopened.constraints.max_executions == 1

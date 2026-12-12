@@ -60,7 +60,7 @@ Explicit description of a requested Kubernetes action.
 | Field | Type | Required | Constraints / Notes |
 | --- | --- | --- | --- |
 | `action` | `ActionNameStr` (`str`) | Yes | 1–128 chars, pattern `^[A-Za-z][A-Za-z0-9._:-]*$`. |
-| `target` | `ResourceTargetStr` (`str`) | Yes | 1–253 chars, pattern `^[A-Za-z0-9][A-Za-z0-9._:/-]*$` (e.g., `deployment/checkout-api`). |
+ | `target` | `ResourceTargetStr` (`str`) | Yes | 1–253 chars, pattern `^[A-Za-z0-9][A-Za-z0-9._:/-]*$` (e.g., `deployment/demo-app`). |
 | `namespace` | `K8sNamespaceStr` (`str`) | Yes | 1–63 chars, RFC 1123 DNS label `^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`. |
 | `parameters` | `dict[str, Any]` | Yes | Non-empty string keys required. Must **never** contain secrets, tokens, passwords, or kubeconfigs. |
 
@@ -72,7 +72,7 @@ Execution limits and time-to-live requested for a contract.
 | --- | --- | --- | --- |
 | `requires_approval` | `StrictBool` (`bool`) | Yes | Strict boolean (`true`/`false`); integers/strings rejected. |
 | `max_executions` | `StrictPositiveInt` (`int`) | Yes | Positive integer `>= 1`; booleans rejected. |
-| `expires_in_seconds` | `ExpiresInSecondsInt` (`int`) | Yes | Integer in `[1, 86400]` (1 second to 24 hours); booleans rejected. |
+| `expires_in_seconds` | `ExpiresInSecondsInt` (`int`) | Yes | Integer in `[1, 1800]` (1 second to 30 minutes); booleans rejected. |
 
 ### 3.4 `ContractCreate` (`app/schemas/v1/contracts.py`)
 
@@ -215,8 +215,8 @@ Standard machine-readable codes:
 ```json
 {
   "action": "scale_deployment",
-  "target": "deployment/checkout-api",
-  "namespace": "prod-checkout",
+  "target": "deployment/demo-app",
+  "namespace": "demo",
   "parameters": {
     "replicas": 3,
     "reason": "cpu_saturation_mitigation"
@@ -234,8 +234,8 @@ Standard machine-readable codes:
   "requested_by": "sre-oncall@agentshield.local",
   "action": {
     "action": "scale_deployment",
-    "target": "deployment/checkout-api",
-    "namespace": "prod-checkout",
+  "target": "deployment/demo-app",
+  "namespace": "demo",
     "parameters": {
       "replicas": 3,
       "reason": "cpu_saturation_mitigation"
@@ -261,8 +261,8 @@ Standard machine-readable codes:
   },
   "action": {
     "action": "scale_deployment",
-    "target": "deployment/checkout-api",
-    "namespace": "prod-checkout",
+  "target": "deployment/demo-app",
+  "namespace": "demo",
     "parameters": {
       "replicas": 3,
       "reason": "cpu_saturation_mitigation"
@@ -297,8 +297,8 @@ Standard machine-readable codes:
   "contract_id": "550e8400-e29b-41d4-a716-446655440000",
   "status": "SUCCEEDED",
   "result": {
-    "namespace": "prod-checkout",
-    "target": "deployment/checkout-api",
+  "namespace": "demo",
+  "target": "deployment/demo-app",
     "previous_replicas": 2,
     "current_replicas": 3
   },
@@ -335,7 +335,7 @@ Standard machine-readable codes:
    - `namespace` enforces RFC 1123 lowercase DNS label formatting (`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`).
    - `parameters` keys must be non-empty strings.
 3. **Bounded Constraints & Strict Types**:
-   - `expires_in_seconds` is restricted to `1..86400` seconds (24h max).
+   - `expires_in_seconds` is restricted to `1..1800` seconds (30m max).
    - `max_executions`, `version`, and `contract_version` require strict positive integers (`StrictInt >= 1`).
    - Booleans (`True`/`False`), floats (`1.0`), and numeric strings (`"300"`) are explicitly rejected on integer fields, and non-booleans (`1`, `"true"`) are rejected on `requires_approval`.
 4. **Server-Authoritative Digest**:
@@ -431,7 +431,7 @@ The following items affect Developer A and/or Developer C and are documented as 
    - *Proposal*: Store contracts evaluated as `BLOCK` with `ContractStatus.REVOKED` (or `DRAFT`) and persist an audit record, since `ContractStatus` intentionally has no `BLOCKED` value (`BLOCKED` lives on `ExecutionStatus`).
 3. **Effective `requires_approval` When `PolicyDecision.REVIEW` Overrides Client Input (Owner: Developer A + B)**:
    - *Proposal*: If an agent submits `constraints.requires_approval = false` but policy returns `REVIEW`, decide whether `ContractResponse.constraints.requires_approval` is coerced to `true` on the server or preserves the agent's requested value while `status` becomes `PENDING_APPROVAL`.
-4. **TTL Bounds (`MIN_EXPIRES_IN_SECONDS = 1`, `MAX_EXPIRES_IN_SECONDS = 86400`) (Owner: All)**:
-   - *Proposal*: Confirm whether `1s`–`24h` suits both short-lived demo contracts and production operational windows, or if a tighter minimum (e.g., `30s`) / maximum (e.g., `3600s`) is preferred.
+4. **TTL Bounds (`MIN_EXPIRES_IN_SECONDS = 1`, `MAX_EXPIRES_IN_SECONDS = 1800`) (Owner: All)**:
+    - *Proposal*: Confirm whether the current `1s`–`30m` limit suits both short-lived demo contracts and production operational windows, or if a tighter minimum (e.g., `30s`) / maximum is preferred.
 5. **HTTP Route Versioning & `ApprovalResponse` / `ExecutionRequest` Shapes (Owner: All)**:
    - *Proposal*: Prefix endpoints with `/api/v1/` (e.g., `POST /api/v1/contracts`, `POST /api/v1/contracts/{id}/approvals`, `POST /api/v1/contracts/{id}/executions`) and define `ApprovalResponse` and `ExecutionRequest` schemas in the next sprint once endpoint contracts are agreed.

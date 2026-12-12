@@ -59,8 +59,8 @@ def test_mcp_allow_decision_creates_active_contract_without_execution(
         server.call_tool,
         "get_pods",
         {
-            "target": "pod/checkout-api-0",
-            "namespace": "prod-checkout",
+        "target": "pod/demo-app-0",
+        "namespace": "demo",
             "agent_id": "agent-reader-01",
             "agent_name": "ReadOnly Agent",
             "requested_by": "sre@agentshield.local",
@@ -91,9 +91,9 @@ def test_mcp_review_decision_creates_pending_approval_contract_and_valid_digest(
         server.call_tool,
         "scale_deployment",
         {
-            "target": "deployment/checkout-api",
+        "target": "deployment/demo-app",
             "replicas": 3,
-            "namespace": "prod-checkout",
+        "namespace": "demo",
             "agent_id": "agent-remediator-01",
             "agent_name": "Remediation Agent",
             "requested_by": "oncall@agentshield.local",
@@ -118,8 +118,8 @@ def test_mcp_review_decision_creates_pending_approval_contract_and_valid_digest(
             requested_by="oncall@agentshield.local",
             action=ActionRequest(
                 action="scale_deployment",
-                target="deployment/checkout-api",
-                namespace="prod-checkout",
+        target="deployment/demo-app",
+        namespace="demo",
                 parameters={"replicas": 3, "reason": "cpu_spike"},
             ),
             constraints=ContractConstraints(
@@ -142,8 +142,8 @@ def test_mcp_block_decision_cannot_bypass_policy(
         "evaluate_k8s_action",
         {
             "action": "delete_namespace",
-            "target": "namespace/prod-checkout",
-            "namespace": "prod-checkout",
+        "target": "namespace/demo",
+        "namespace": "demo",
             "agent_id": "agent-rogue-01",
             "agent_name": "Rogue Agent",
             "requested_by": "unknown",
@@ -212,8 +212,8 @@ def test_mcp_evaluate_k8s_action_cannot_bypass_mandatory_approval(
         "evaluate_k8s_action",
         {
             "action": sensitive_action,
-            "target": "deployment/checkout-api",
-            "namespace": "prod-checkout",
+        "target": "deployment/demo-app",
+        "namespace": "demo",
             "agent_id": "agent-bypass-test",
             "agent_name": "Bypass Test Agent",
             "requested_by": "sre@agentshield.local",
@@ -243,8 +243,8 @@ def test_mcp_restart_deployment_enforces_review_without_client_override(
         server.call_tool,
         "restart_deployment",
         {
-            "target": "deployment/checkout-api",
-            "namespace": "prod-checkout",
+        "target": "deployment/demo-app",
+        "namespace": "demo",
             "agent_id": "agent-remediator-01",
             "agent_name": "Remediation Agent",
             "requested_by": "oncall@agentshield.local",

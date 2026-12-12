@@ -91,8 +91,8 @@ Expected response from `/health` and `/api/v1/health`:
   "requested_by": "sre-oncall@agentshield.local",
   "action": {
     "action": "scale_deployment",
-    "target": "deployment/checkout-api",
-    "namespace": "prod-checkout",
+  "target": "deployment/demo-app",
+  "namespace": "demo",
     "parameters": {
       "replicas": 3,
       "reason": "cpu_saturation_mitigation"

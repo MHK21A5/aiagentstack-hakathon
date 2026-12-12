@@ -15,8 +15,8 @@ from app.services.policy import (
 def _action(name: str) -> ActionRequest:
     return ActionRequest(
         action=name,
-        target="deployment/checkout-api",
-        namespace="prod-checkout",
+        target="deployment/demo-app",
+        namespace="demo",
         parameters={"replicas": 3},
     )
 

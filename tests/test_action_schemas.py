@@ -18,8 +18,8 @@ def test_action_request_fixture_is_valid() -> None:
     payload = json.loads((FIXTURES_DIR / "action_request.json").read_text(encoding="utf-8"))
     model = ActionRequest.model_validate(payload)
     assert model.action == "scale_deployment"
-    assert model.target == "deployment/checkout-api"
-    assert model.namespace == "prod-checkout"
+    assert model.target == "deployment/demo-app"
+    assert model.namespace == "demo"
     assert model.parameters["replicas"] == 3
     assert ActionRequest is ActionRequestV1
 
@@ -63,7 +63,7 @@ def test_action_request_rejects_missing_required_fields(missing_field: str) -> N
         ("target", "deployment api"),
         ("namespace", ""),
         ("namespace", "   "),
-        ("namespace", "Prod-Checkout"),
+        ("namespace", "Demo"),
         ("namespace", "-invalid"),
         ("namespace", "invalid-"),
         ("namespace", "a" * 64),
