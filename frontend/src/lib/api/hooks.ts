@@ -127,7 +127,7 @@ export function useAuditQuery() {
   })
 }
 
-export const CLUSTER_POLL_INTERVAL_MS = 5000
+export const CLUSTER_POLL_INTERVAL_MS = 10_000
 
 export function useClusterDeploymentQuery() {
   return useQuery({

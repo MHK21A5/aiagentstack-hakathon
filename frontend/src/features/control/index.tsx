@@ -24,6 +24,7 @@ import {
   useRevokeContractMutation,
   useStartRunMutation,
   type ContractStatus,
+  type ExecutionResponse,
   type RunState,
 } from '@/lib/api'
 import { AgentShieldHeader } from '@/components/agentshield-header'
@@ -123,7 +124,7 @@ function ContractStatusBadge({ status }: { status: ContractStatus }) {
   )
 }
 
-function RunStateBadge({ state }: { state: RunState }) {
+export function RunStateBadge({ state }: { state: RunState }) {
   const map: Record<
     RunState,
     { label: string; icon: typeof PlayCircle; className: string }
@@ -203,6 +204,63 @@ function RunStateBadge({ state }: { state: RunState }) {
   )
 }
 
+export function isReplayBlockedExecution(
+  latestAttempt?: ExecutionResponse,
+  latestSuccessful?: ExecutionResponse
+): boolean {
+  return Boolean(
+    latestSuccessful &&
+      latestAttempt?.status === 'BLOCKED' &&
+      latestAttempt.error?.code === 'EXECUTION_LIMIT_EXCEEDED'
+  )
+}
+
+export function ExecutionMonitorDetails({
+  objective,
+  latestAttempt,
+  latestSuccessful,
+}: {
+  objective: string
+  latestAttempt?: ExecutionResponse
+  latestSuccessful?: ExecutionResponse
+}) {
+  const replayBlocked = isReplayBlockedExecution(latestAttempt, latestSuccessful)
+  return (
+    <div className='mt-2 space-y-1'>
+      {objective && <p>Objective note: <span data-testid='objective-value'>{objective}</span></p>}
+      {latestSuccessful && (
+        <div className='space-y-1'>
+          <p>
+            Latest successful execution: <strong>SUCCEEDED</strong>
+            {' · '}ID: <code className='font-mono'>{latestSuccessful.execution_id}</code>
+          </p>
+          {latestSuccessful.result && (
+            <p>
+              Rollout ready / desired: {String(latestSuccessful.result.ready ?? '—')} / {String(latestSuccessful.result.desired ?? '—')}
+              {' · '}Available: {String(latestSuccessful.result.available ?? '—')}
+              {' · '}Complete: {String(latestSuccessful.result.rollout_complete ?? '—')}
+            </p>
+          )}
+        </div>
+      )}
+      {latestAttempt && latestAttempt !== latestSuccessful && (
+        <div className='space-y-1'>
+          <p className={replayBlocked ? 'font-medium text-amber-700 dark:text-amber-300' : 'font-medium'}>
+            {replayBlocked
+              ? 'Replay blocked (original run succeeded)'
+              : `Latest attempt: ${latestAttempt.status}`}
+          </p>
+          {latestAttempt.error && (
+            <p className='text-destructive'>
+              <span data-testid='execution-error'>{latestAttempt.error.message}</span>
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function ControlPage() {
   const {
     data: contract,
@@ -234,10 +292,17 @@ export function ControlPage() {
   const isRevoked = contract?.status === 'REVOKED'
   const isUnknown = contract?.status === 'UNKNOWN'
   const isActiveContract = contract?.status === 'ACTIVE' && !isExpired
-  const latestExecution = executionsQuery.data?.find(
+  const contractExecutions = executionsQuery.data?.filter(
     (execution) => execution.contract_id === contract?.id
+  ) ?? []
+  const latestAttempt = contractExecutions[0]
+  const latestSuccessfulExecution = contractExecutions.find(
+    (execution) => execution.status === 'SUCCEEDED'
   )
-  const displayedRunState = latestExecution?.status ?? contract?.runState ?? 'NOT_STARTED'
+  const replayBlocked = isReplayBlockedExecution(latestAttempt, latestSuccessfulExecution)
+  const displayedRunState = replayBlocked
+    ? 'SUCCEEDED'
+    : latestAttempt?.status ?? contract?.runState ?? 'NOT_STARTED'
   const showStale = !isLoading && !isError && isStale && !isFetching
 
   const isRevokeUnavailable = isEndpointUnavailableError(revokeMutation.error)
@@ -523,19 +588,11 @@ export function ControlPage() {
                   ) : (
                     <Skeleton className='h-4 w-32' />
                   )}
-                  {latestExecution && (
-                    <div className='mt-2 space-y-1'>
-                      <p>Execution ID: <code className='font-mono'>{latestExecution.execution_id}</code></p>
-                      {latestExecution.result && (
-                        <p>
-                          Rollout ready / desired:{' '}
-                          {String(latestExecution.result.ready ?? '—')} / {String(latestExecution.result.desired ?? '—')}
-                          {' · '}Complete: {String(latestExecution.result.rollout_complete ?? '—')}
-                        </p>
-                      )}
-                      {latestExecution.error && <p className='text-destructive'>{latestExecution.error.message}</p>}
-                    </div>
-                  )}
+                  <ExecutionMonitorDetails
+                    objective={objective}
+                    latestAttempt={latestAttempt}
+                    latestSuccessful={latestSuccessfulExecution}
+                  />
                 </CardContent>
               </Card>
             </div>
