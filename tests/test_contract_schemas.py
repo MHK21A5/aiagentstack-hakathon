@@ -80,7 +80,7 @@ def test_contract_create_rejects_invalid_requested_by(bad_requester: str) -> Non
         ContractCreate.model_validate(payload)
 
 
-@pytest.mark.parametrize("valid_ttl", [1, 60, 900, 86_400])
+@pytest.mark.parametrize("valid_ttl", [1, 60, 900, 1_800])
 def test_contract_constraints_accepts_valid_expiration_bounds(valid_ttl: int) -> None:
     model = ContractConstraints(
         requires_approval=True,
@@ -90,7 +90,7 @@ def test_contract_constraints_accepts_valid_expiration_bounds(valid_ttl: int) ->
     assert model.expires_in_seconds == valid_ttl
 
 
-@pytest.mark.parametrize("bad_ttl", [0, -1, -300, 86_401, True, "300"])
+@pytest.mark.parametrize("bad_ttl", [0, -1, -300, 1_801, True, "300"])
 def test_contract_constraints_rejects_invalid_expiration_values(bad_ttl: object) -> None:
     with pytest.raises(ValidationError):
         ContractConstraints(

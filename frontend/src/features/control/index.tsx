@@ -49,8 +49,6 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 
 function formatCountdown(expiresAt: string, nowMs: number): string {
@@ -139,6 +137,24 @@ function RunStateBadge({ state }: { state: RunState }) {
       className:
         'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300',
     },
+    SUCCEEDED: {
+      label: 'SUCCEEDED',
+      icon: ShieldCheck,
+      className:
+        'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300',
+    },
+    FAILED: {
+      label: 'FAILED',
+      icon: AlertTriangle,
+      className:
+        'border-red-500/40 bg-red-500/15 text-red-800 dark:text-red-300',
+    },
+    BLOCKED: {
+      label: 'BLOCKED',
+      icon: ShieldAlert,
+      className:
+        'border-red-500/40 bg-red-500/15 text-red-800 dark:text-red-300',
+    },
     PAUSED: {
       label: 'PAUSED',
       icon: PauseCircle,
@@ -193,7 +209,6 @@ export function ControlPage() {
   const clusterQuery = useClusterDeploymentQuery()
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [confirmOpen, setConfirmOpen] = useState(false)
-  const [objective, setObjective] = useState('')
 
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000)
@@ -218,7 +233,8 @@ export function ControlPage() {
     clusterQuery.isError && isGatewayUnreachableError(clusterQuery.error)
 
   const handleRevoke = () => {
-    revokeMutation.mutate(undefined, {
+    if (!contract) return
+    revokeMutation.mutate(contract.id, {
       onSuccess: () => {
         setConfirmOpen(false)
         toast.warning('Contract revoked. In-flight work may still complete.')
@@ -237,12 +253,10 @@ export function ControlPage() {
 
   const handleStartRun = (e: React.FormEvent) => {
     e.preventDefault()
-    const trimmed = objective.trim()
-    if (!isActiveContract || !trimmed || startRunMutation.isPending) return
-    startRunMutation.mutate(trimmed, {
-      onSuccess: () => {
-        setObjective('')
-        toast.info('Run started under active contract.')
+    if (!isActiveContract || !contract || startRunMutation.isPending) return
+    startRunMutation.mutate(contract.id, {
+      onSuccess: (result) => {
+        toast.info(`Contract execution finished: ${result.runState}.`)
       },
       onError: (err) => {
         if (isEndpointUnavailableError(err)) return
@@ -261,8 +275,11 @@ export function ControlPage() {
     contract.runState !== 'STOPPED' &&
     !revokeMutation.isPending
 
+  const supportsWriteExecution = contract?.tools.some((tool) =>
+    ['scale_deployment', 'restart_deployment'].includes(tool)
+  )
   const canStartRun =
-    isActiveContract && objective.trim().length > 0 && !startRunMutation.isPending
+    isActiveContract && !!supportsWriteExecution && !startRunMutation.isPending
 
   return (
     <>
@@ -334,7 +351,7 @@ export function ControlPage() {
             </div>
             {isRevokeUnavailable && (
               <p className='text-xs text-amber-800 dark:text-amber-300'>
-                Not available on backend yet
+                Revoke endpoint is unavailable; refresh and try again.
               </p>
             )}
           </div>
@@ -497,35 +514,36 @@ export function ControlPage() {
             <Card>
               <form onSubmit={handleStartRun}>
                 <CardHeader>
-                  <CardTitle className='text-base'>Start Run</CardTitle>
+                  <CardTitle className='text-base'>Execute Contract</CardTitle>
                   <CardDescription>
-                    Launch a bounded agent run under the current execution contract.
+                    Execute the active contract’s approved write action through the gateway.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className='space-y-2'>
-                  <Label htmlFor='run-objective'>Objective</Label>
-                  <Input
-                    id='run-objective'
-                    value={objective}
-                    onChange={(e) => setObjective(e.target.value)}
-                    placeholder='e.g., Diagnose 502s on demo/demo-app and restore healthy replicas'
-                    disabled={!isActiveContract || startRunMutation.isPending}
-                  />
+                  <p className='text-sm'>
+                    Action: <code className='font-mono'>{contract?.tools[0] ?? '—'}</code>
+                    {' · '}Target: <code className='font-mono'>{contract?.target ?? '—'}</code>
+                  </p>
                   {!isLoading && !isActiveContract && (
                     <p className='text-xs text-muted-foreground'>
                       Start is disabled because there is no ACTIVE contract.
                     </p>
                   )}
+                  {isActiveContract && !supportsWriteExecution && (
+                    <p className='text-xs text-muted-foreground'>
+                      This contract grants read-only access. Create a scale or restart contract to execute a Kubernetes write.
+                    </p>
+                  )}
                   {isStartRunUnavailable && (
                     <p className='rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-900 dark:text-amber-200'>
-                      Not available on backend yet
+                      Execution endpoint is unavailable; refresh and try again.
                     </p>
                   )}
                 </CardContent>
                 <CardFooter className='flex justify-end border-t pt-4'>
                   <Button type='submit' disabled={!canStartRun} className='gap-1.5'>
                     <Play className='size-3.5' aria-hidden='true' />
-                    {startRunMutation.isPending ? 'Starting...' : 'Start'}
+                    {startRunMutation.isPending ? 'Executing...' : 'Execute'}
                   </Button>
                 </CardFooter>
               </form>

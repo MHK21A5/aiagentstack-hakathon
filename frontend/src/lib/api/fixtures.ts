@@ -174,7 +174,7 @@ export const fixtureTransport = {
     return structuredClone(contractState)
   },
 
-  async revokeContract(): Promise<ContractInfo> {
+  async revokeContract(_contractId?: string): Promise<ContractInfo> {
     contractState = {
       ...contractState,
       status: 'REVOKED',

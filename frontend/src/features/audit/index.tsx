@@ -206,7 +206,11 @@ export function AuditPage() {
                         {entry.tool}
                       </TableCell>
                       <TableCell>
-                        <StatusBadge status={entry.decision} />
+                        {entry.decision ? (
+                          <StatusBadge status={entry.decision} />
+                        ) : (
+                          <span className='text-muted-foreground'>—</span>
+                        )}
                       </TableCell>
                       <TableCell>
                         <StatusBadge status={entry.state} />

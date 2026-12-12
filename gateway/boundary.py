@@ -1,6 +1,9 @@
 """Read-only first step. No production authority provider is implemented yet."""
 
 from datetime import datetime, timedelta, timezone
+import hashlib
+import json
+from enum import Enum
 from typing import Callable, Literal, Protocol, TypeGuard, overload
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -28,8 +31,19 @@ class ReadLogsRequest(StrictModel):
     tail_lines: int = Field(default=100, ge=1, le=200)
 
 
-ToolName = Literal["get_deployment", "read_logs"]
-ToolArguments = GetDeploymentRequest | ReadLogsRequest
+class ScaleDeploymentRequest(StrictModel):
+    namespace: Literal["demo"]
+    name: Literal["demo-app"]
+    replicas: int = Field(strict=True, ge=1, le=3)
+
+
+class RestartDeploymentRequest(StrictModel):
+    namespace: Literal["demo"]
+    name: Literal["demo-app"]
+
+
+ToolName = Literal["get_deployment", "read_logs", "scale_deployment", "restart_deployment"]
+ToolArguments = GetDeploymentRequest | ReadLogsRequest | ScaleDeploymentRequest | RestartDeploymentRequest
 
 
 def _validate_get_deployment(arguments: object) -> ToolArguments:
@@ -40,9 +54,19 @@ def _validate_read_logs(arguments: object) -> ToolArguments:
     return ReadLogsRequest.model_validate(arguments)
 
 
+def _validate_scale(arguments: object) -> ToolArguments:
+    return ScaleDeploymentRequest.model_validate(arguments)
+
+
+def _validate_restart(arguments: object) -> ToolArguments:
+    return RestartDeploymentRequest.model_validate(arguments)
+
+
 TOOL_ARGS: dict[ToolName, Callable[[object], ToolArguments]] = {
     "get_deployment": _validate_get_deployment,
     "read_logs": _validate_read_logs,
+    "scale_deployment": _validate_scale,
+    "restart_deployment": _validate_restart,
 }
 
 
@@ -107,6 +131,7 @@ class Authority(StrictModel):
     namespace: Literal["demo"]
     deployment: Literal["demo-app"]
     allowed_tools: tuple[ToolName, ...]
+    contract_digest: str = ""
 
 
 class Action(StrictModel):
@@ -136,6 +161,31 @@ class KubernetesReader(Protocol):
     def get_deployment(self, arguments: GetDeploymentRequest) -> DeploymentSnapshot: ...
 
     def read_logs(self, arguments: ReadLogsRequest) -> LogsSnapshot: ...
+
+
+class KubernetesWriter(Protocol):
+    def scale(self, namespace: str, name: str, replicas: int) -> dict[str, object]: ...
+    def restart(self, namespace: str, name: str) -> dict[str, object]: ...
+
+
+class ReasonCode(str, Enum):
+    ALLOW = "ALLOW"
+    APPROVAL_REQUIRED = "APPROVAL_REQUIRED"
+    TARGET_BLOCKED = "TARGET_BLOCKED"
+    INVALID_ARGUMENTS = "INVALID_ARGUMENTS"
+    TOOL_UNDELEGATED = "TOOL_UNDELEGATED"
+
+
+def decide(tool: str, arguments: ToolArguments, authority: Authority) -> str:
+    if arguments.namespace != "demo" or arguments.name != "demo-app":
+        return ReasonCode.TARGET_BLOCKED
+    if tool not in authority.allowed_tools:
+        return ReasonCode.TOOL_UNDELEGATED
+    if tool == "restart_deployment" and not authority.confirmed:
+        return ReasonCode.APPROVAL_REQUIRED
+    if tool == "scale_deployment" and not authority.confirmed:
+        return ReasonCode.APPROVAL_REQUIRED
+    return ReasonCode.ALLOW
 
 
 class Blocked(Exception):
@@ -170,11 +220,13 @@ class Gateway:
         adapter: KubernetesReader,
         clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
         action_id_factory: Callable[[], str] | None = None,
+        audit: Callable[[str], None] = lambda _reason: None,
     ) -> None:
         self.authority = authority
         self.adapter = adapter
         self.clock = clock
         self.action_id_factory = action_id_factory
+        self.audit = audit
 
     @overload
     def execute(
@@ -200,6 +252,8 @@ class Gateway:
     ) -> GetDeploymentResult | ReadLogsResult:
         """action_id comes from trusted orchestration, not an MCP tool argument."""
         tool, args = validate_tool_arguments(tool, arguments)
+        if tool in ("scale_deployment", "restart_deployment"):
+            return self._execute_write(tool, args)
         try:
             # Revalidate even model instances; do not trust model_construct().
             raw = self.authority.current()
@@ -269,5 +323,64 @@ class Gateway:
                 ],
                 truncated=result.truncated,
             )
+        except Exception:
+            raise DispatchOutcomeUnknown("dispatch_outcome_unknown") from None
+
+    def _execute_write(self, tool: str, args: ToolArguments) -> dict[str, object]:
+        if not isinstance(args, (ScaleDeploymentRequest, RestartDeploymentRequest)):
+            raise Blocked(ReasonCode.INVALID_ARGUMENTS)
+        try:
+            authority = Authority.model_validate(self.authority.current())
+            now = self.clock()
+            if (authority.status != "active"
+                    or not authority.issued_at <= now < authority.expires_at
+                    or authority.expires_at - authority.issued_at > timedelta(minutes=30)):
+                raise ValueError
+            if not authority.confirmed and tool != "restart_deployment":
+                raise Blocked(ReasonCode.APPROVAL_REQUIRED)
+            decision = decide(tool, args, authority)
+            if not authority.contract_digest:
+                raise ValueError
+            if decision != ReasonCode.ALLOW:
+                if decision == ReasonCode.APPROVAL_REQUIRED:
+                    return {"status": "pending_review", "reason_code": decision}
+                raise Blocked(decision)
+            payload = {
+                "contract_id": authority.contract_id,
+                "contract_version": authority.version,
+                "tool": tool,
+                "arguments": args.model_dump(mode="json"),
+                "contract_digest": authority.contract_digest,
+            }
+            action_id = hashlib.sha256(json.dumps(
+                payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+            ).encode()).hexdigest()
+            action = Action(
+                action_id=action_id, contract_id=authority.contract_id,
+                contract_version=authority.version, run_id=authority.run_id,
+                policy_version=POLICY_VERSION, tool=tool, arguments=args,
+            )
+            if self.authority.claim(action) is not True:
+                raise Blocked("CLAIM_REFUSED")
+            second = Authority.model_validate(self.authority.current())
+            if (second.contract_id != authority.contract_id or second.version != authority.version
+                    or second.contract_digest != authority.contract_digest or not second.confirmed
+                    or not second.issued_at <= self.clock() < second.expires_at):
+                self.audit("aborted_before_dispatch")
+                return {"status": "aborted_before_dispatch", "reason_code": "AUTHORITY_CHANGED"}
+        except Blocked:
+            raise
+        except Exception:
+            raise Blocked("AUTHORITY_DENIED") from None
+        try:
+            if tool == "scale_deployment" and isinstance(args, ScaleDeploymentRequest):
+                rollout = self.adapter.scale(args.namespace, args.name, args.replicas)  # type: ignore[attr-defined]
+            elif tool == "restart_deployment" and isinstance(args, RestartDeploymentRequest):
+                rollout = self.adapter.restart(args.namespace, args.name)  # type: ignore[attr-defined]
+            else:
+                raise Blocked(ReasonCode.INVALID_ARGUMENTS)
+            return {"status": rollout["status"], "reason_code": "DISPATCHED", "rollout": rollout}
+        except Blocked:
+            raise
         except Exception:
             raise DispatchOutcomeUnknown("dispatch_outcome_unknown") from None

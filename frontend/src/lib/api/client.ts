@@ -11,6 +11,7 @@ import type {
   ContractCreatePayload,
   ContractInfo,
   ContractResponse,
+  Decision,
   ErrorResponse,
   TransportMode,
 } from './types'
@@ -19,6 +20,39 @@ const rawApiUrl = (import.meta.env.VITE_API_URL as string | undefined)?.trim()
 export const API_BASE_URL = rawApiUrl ? rawApiUrl.replace(/\/+$/, '') : ''
 export const TRANSPORT_MODE: TransportMode = API_BASE_URL ? 'real' : 'fixture'
 export const POLL_INTERVAL_MS = 3000
+const ACCESS_TOKEN_KEY = 'agentshield_access_token'
+const AUTH_USER_KEY = 'agentshield_auth_user'
+
+export type AuthenticatedUser = {
+  username: string
+  role: 'AGENT' | 'APPROVER' | 'ADMIN' | 'AUDITOR'
+  agent_id: string | null
+}
+
+export function getAuthenticatedUser(): AuthenticatedUser | null {
+  if (typeof window === 'undefined') return null
+  const raw = window.sessionStorage.getItem(AUTH_USER_KEY)
+  if (!raw) return null
+  try {
+    return JSON.parse(raw) as AuthenticatedUser
+  } catch {
+    return null
+  }
+}
+
+export function getAccessToken(): string | null {
+  return typeof window === 'undefined'
+    ? null
+    : window.sessionStorage.getItem(ACCESS_TOKEN_KEY)
+}
+
+export function clearAccessToken(): void {
+  if (typeof window !== 'undefined') {
+    window.sessionStorage.removeItem(ACCESS_TOKEN_KEY)
+    window.sessionStorage.removeItem(AUTH_USER_KEY)
+    window.dispatchEvent(new Event('agentshield:session-expired'))
+  }
+}
 
 export class ApiError extends Error {
   readonly status: number
@@ -76,6 +110,9 @@ async function requestJson<T>(
     ...init,
     headers: {
       'Content-Type': 'application/json',
+      ...(getAccessToken()
+        ? { Authorization: `Bearer ${getAccessToken()}` }
+        : {}),
       ...(init?.headers ?? {}),
     },
   })
@@ -83,6 +120,9 @@ async function requestJson<T>(
   if (!response.ok) {
     const text = await response.text().catch(() => '')
     const { message, code } = parseApiError(response.status, text)
+    if (response.status === 401 && !v1Path.endsWith('/auth/login')) {
+      clearAccessToken()
+    }
     throw new ApiError(response.status, message, code)
   }
 
@@ -92,6 +132,26 @@ async function requestJson<T>(
 
   const data = (await response.json().catch(() => ({}))) as T
   return { status: response.status, data }
+}
+
+export async function login(
+  username: string,
+  password: string
+): Promise<AuthenticatedUser> {
+  const { data } = await requestJson<{
+    access_token: string
+    token_type: 'bearer'
+    user: AuthenticatedUser
+  }>('/v1/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ username, password }),
+  })
+  if (!data.access_token || data.token_type.toLowerCase() !== 'bearer') {
+    throw new Error('The server returned an invalid sign-in response.')
+  }
+  window.sessionStorage.setItem(ACCESS_TOKEN_KEY, data.access_token)
+  window.sessionStorage.setItem(AUTH_USER_KEY, JSON.stringify(data.user))
+  return data.user
 }
 
 function formatContractTarget(action?: Partial<ActionRequest>): string {
@@ -210,19 +270,28 @@ const realTransport = {
     return mapContractResponseToInfo(updated)
   },
 
-  async revokeContract(): Promise<ContractInfo> {
-    const { data } = await requestJson<ContractInfo>('/v1/contracts/revoke', {
-      method: 'POST',
-    })
-    return data
+  async revokeContract(contractId: string): Promise<ContractInfo> {
+    const { data } = await requestJson<ContractResponse>(
+      `/v1/contracts/${encodeURIComponent(contractId)}/revoke`,
+      { method: 'POST' }
+    )
+    return mapContractResponseToInfo(data)
   },
 
-  async startRun(objective: string): Promise<ContractInfo> {
-    const { data } = await requestJson<ContractInfo>('/v1/executions', {
+  async startRun(contractId: string): Promise<ContractInfo> {
+    const { data: execution } = await requestJson<{
+      status: 'NOT_STARTED' | 'PENDING' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'BLOCKED' | 'UNKNOWN'
+    }>('/v1/executions', {
       method: 'POST',
-      body: JSON.stringify({ objective }),
+      body: JSON.stringify({ contract_id: contractId }),
     })
-    return data
+    const { data: updatedContract } = await requestJson<ContractResponse>(
+      `/v1/contracts/${encodeURIComponent(contractId)}`
+    )
+    return {
+      ...mapContractResponseToInfo(updatedContract),
+      runState: execution.status === 'PENDING' ? 'NOT_STARTED' : execution.status,
+    }
   },
 
   async getApprovals(): Promise<ApprovalAction[]> {
@@ -262,7 +331,7 @@ const realTransport = {
         data?.approval_status && data.approval_status !== 'UNKNOWN'
           ? data.approval_status
           : 'APPROVED',
-      queued: true,
+      queued: false,
     }
   },
 
@@ -289,8 +358,45 @@ const realTransport = {
   },
 
   async getAuditLog(): Promise<AuditEntry[]> {
-    const { data } = await requestJson<AuditEntry[]>('/v1/audit')
-    return data
+    const { data } = await requestJson<{
+      items: Array<{
+        event_id: string
+        timestamp: string
+        event_type: string
+        action_name: string | null
+        decision: Decision | null
+        approval_status: string | null
+        execution_status: string | null
+        contract_status: string | null
+        contract_id: string | null
+        metadata: Record<string, unknown> | null
+      }>
+    }>('/v1/audit-logs')
+    return data.items.map((item) => {
+      const state = (
+        item.execution_status ??
+        item.approval_status ??
+        (item.contract_status === 'PENDING_APPROVAL'
+          ? 'PENDING'
+          : item.contract_status === 'ACTIVE'
+            ? 'APPROVED'
+            : item.contract_status === 'REVOKED' || item.contract_status === 'EXPIRED'
+              ? item.contract_status
+              : 'UNKNOWN')
+      ) as ActionState
+      return {
+        id: item.event_id,
+        timestamp: item.timestamp,
+        tool: item.action_name ?? item.event_type,
+        decision: item.decision,
+        state,
+        actionId: item.contract_id ?? item.event_id,
+        reasonCode:
+          typeof item.metadata?.error_code === 'string'
+            ? item.metadata.error_code
+            : item.event_type,
+      }
+    })
   },
 
   async getClusterDeployment(): Promise<ClusterDeploymentStatus> {

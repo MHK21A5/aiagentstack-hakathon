@@ -59,6 +59,7 @@ export function ContractPage() {
   const [durationSeconds, setDurationSeconds] = useState('1800')
 
   const isRevoked = contract?.status === 'REVOKED'
+  const isPendingApproval = contract?.status === 'PENDING_APPROVAL'
   const isExpired =
     contract?.status === 'EXPIRED' ||
     (contract?.expiresAt
@@ -72,6 +73,7 @@ export function ContractPage() {
     isLoading ||
     !contract ||
     isConfirmed ||
+    isPendingApproval ||
     confirmMutation.isPending ||
     isRevoked ||
     isExpired ||
@@ -93,7 +95,7 @@ export function ContractPage() {
     const cleanDeployment = deployment.trim()
     const parsedReplicas = Math.max(1, Number.parseInt(maxReplicas, 10) || 3)
     const parsedDuration = Math.min(
-      86400,
+      1800,
       Math.max(1, Number.parseInt(durationSeconds, 10) || 1800)
     )
     const primaryAction = selectedTools[0] ?? 'scale_deployment'
@@ -288,7 +290,7 @@ export function ContractPage() {
                       id='contract-duration'
                       type='number'
                       min={1}
-                      max={86400}
+                      max={1800}
                       value={durationSeconds}
                       onChange={(e) => setDurationSeconds(e.target.value)}
                       required
@@ -456,6 +458,8 @@ export function ContractPage() {
                       ? 'Contract has expired.'
                       : isUnknown
                         ? 'Contract status is UNKNOWN.'
+                          : isPendingApproval
+                            ? 'This contract is awaiting approval. An APPROVER or ADMIN must approve it on the Approvals page.'
                         : isConfirmed
                           ? 'Contract confirmed and active.'
                           : 'Confirm to lock this execution contract.'}
@@ -467,8 +471,16 @@ export function ContractPage() {
                 >
                   {confirmMutation.isPending
                     ? 'Confirming...'
-                    : isConfirmed
+                    : isRevoked
+                      ? 'Revoked'
+                      : isExpired
+                        ? 'Expired'
+                        : isUnknown
+                          ? 'Unknown'
+                          : isConfirmed
                       ? 'Confirmed'
+                      : isPendingApproval
+                        ? 'Awaiting approval'
                       : 'Confirm'}
                 </Button>
               </CardFooter>

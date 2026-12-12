@@ -15,8 +15,8 @@ from app.services.policy import (
 def _action(name: str) -> ActionRequest:
     return ActionRequest(
         action=name,
-        target="deployment/checkout-api",
-        namespace="prod-checkout",
+        target="deployment/demo-app",
+        namespace="demo",
         parameters={"replicas": 3},
     )
 
@@ -89,3 +89,18 @@ def test_policy_evaluator_supports_custom_allowlist() -> None:
 
     assert allowed.decision == PolicyDecision.ALLOW
     assert blocked.decision == PolicyDecision.BLOCK
+
+
+def test_scale_without_approval_is_allowed_but_restart_requires_review() -> None:
+    constraints = ContractConstraints(
+        requires_approval=False,
+        max_executions=1,
+        expires_in_seconds=300,
+    )
+    scale = evaluate_policy(action=_action("scale_deployment"), constraints=constraints)
+    restart = evaluate_policy(action=_action("restart_deployment"), constraints=constraints)
+
+    assert scale.decision == PolicyDecision.ALLOW
+    assert scale.initial_status == ContractStatus.ACTIVE
+    assert restart.decision == PolicyDecision.REVIEW
+    assert restart.initial_status == ContractStatus.PENDING_APPROVAL

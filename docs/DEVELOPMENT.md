@@ -91,8 +91,8 @@ Expected response from `/health` and `/api/v1/health`:
   "requested_by": "sre-oncall@agentshield.local",
   "action": {
     "action": "scale_deployment",
-    "target": "deployment/checkout-api",
-    "namespace": "prod-checkout",
+  "target": "deployment/demo-app",
+  "namespace": "demo",
     "parameters": {
       "replicas": 3,
       "reason": "cpu_saturation_mitigation"
@@ -154,3 +154,28 @@ Execute the complete test suite (all tests automatically use an isolated tempora
 ```bash
 python -m pytest -v
 ```
+
+## 9. MCP Gateway Server (Step 5)
+
+AgentShield exposes policy-gated Kubernetes MCP tools using the official Python MCP SDK (`mcp>=1.5.0,<2.0.0`).
+
+### Architecture
+- [app/mcp/gateway.py](../app/mcp/gateway.py): `AgentShieldMCPGateway` validates tool inputs against `ContractCreate`, delegates to `ContractService` (`PolicyEvaluator` + `compute_contract_digest` + `ContractDatabase`), and returns structured `ALLOW` / `REVIEW` / `BLOCK` decisions without executing any action.
+- [app/mcp/server.py](../app/mcp/server.py): `create_mcp_server()` registers tools on `FastMCP` and runs over `stdio` by default (configurable via `AGENTSHIELD_MCP_TRANSPORT`).
+
+### Launch the MCP Server
+
+```bash
+python -m app.mcp.server
+```
+
+### Exposed MCP Tools
+- Allowlisted tools: `get_pods`, `list_pods`, `get_deployments`, `describe_pod`, `get_pod_logs`, `scale_deployment`, `restart_deployment`
+- General policy-evaluated tool: `evaluate_k8s_action`
+
+### Security & Audit Notes
+- Every contract creation, approval decision/failure, and MCP tool evaluation is recorded in the append-only `audit_logs` SQLite table with automatic secret redaction.
+- Read-only audit endpoints:
+  - `GET /api/v1/audit-logs` (supports `agent_id`, `contract_id`, `action_name`, `decision`, `start_time`, `end_time`, `limit`, `offset`)
+  - `GET /api/v1/audit-logs/{event_id}`
+- **No action is executed in Step 5 or Step 6** (`"executed": false` in all `ALLOW`, `REVIEW`, and `BLOCK` responses).

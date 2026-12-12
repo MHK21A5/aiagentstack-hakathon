@@ -26,6 +26,14 @@ DEFAULT_ALLOWED_ACTIONS: frozenset[str] = frozenset(
     }
 )
 
+# Mutating or sensitive allowlisted actions that always require human approval
+# regardless of client-supplied constraints.requires_approval.
+REVIEW_REQUIRED_ACTIONS: frozenset[str] = frozenset(
+    {
+        "restart_deployment",
+    }
+)
+
 
 @dataclass(frozen=True)
 class PolicyEvaluationResult:
@@ -78,12 +86,57 @@ class PolicyEvaluator:
         2. Allowlisted action with requires_approval=True -> REVIEW (status: PENDING_APPROVAL).
         3. Allowlisted action with requires_approval=False -> ALLOW (status: ACTIVE).
         """
+        if action.namespace != "demo" or action.target != "deployment/demo-app":
+            decision = PolicyDecision.BLOCK
+            return PolicyEvaluationResult(
+                decision=decision,
+                initial_status=map_decision_to_contract_status(decision),
+                reason="Target is outside the permitted demo deployment.",
+            )
+
         if action.action not in self._allowed_actions:
             decision = PolicyDecision.BLOCK
             return PolicyEvaluationResult(
                 decision=decision,
                 initial_status=map_decision_to_contract_status(decision),
                 reason=f"Action '{action.action}' is not in the policy allowlist.",
+            )
+
+        if action.action in REVIEW_REQUIRED_ACTIONS:
+            decision = PolicyDecision.REVIEW
+            return PolicyEvaluationResult(
+                decision=decision,
+                initial_status=map_decision_to_contract_status(decision),
+                reason=(
+                    f"Action '{action.action}' requires mandatory server-enforced human approval."
+                ),
+            )
+
+        if action.action == "scale_deployment":
+            replicas = action.parameters.get("replicas")
+            if type(replicas) is not int or not 1 <= replicas <= 3:
+                decision = PolicyDecision.BLOCK
+                return PolicyEvaluationResult(
+                    decision=decision,
+                    initial_status=map_decision_to_contract_status(decision),
+                    reason="Scale replicas must be an integer from 1 through 3.",
+                )
+            return PolicyEvaluationResult(
+                decision=(
+                    PolicyDecision.REVIEW
+                    if constraints.requires_approval
+                    else PolicyDecision.ALLOW
+                ),
+                initial_status=(
+                    ContractStatus.PENDING_APPROVAL
+                    if constraints.requires_approval
+                    else ContractStatus.ACTIVE
+                ),
+                reason=(
+                    "Scale is within bounds and requires human approval."
+                    if constraints.requires_approval
+                    else "Scale target and replica count are within policy bounds."
+                ),
             )
 
         if constraints.requires_approval:

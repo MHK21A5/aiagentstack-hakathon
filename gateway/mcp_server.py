@@ -1,10 +1,11 @@
 import os
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Callable
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from mcp.server.fastmcp import FastMCP
 from pydantic import WithJsonSchema
+from mcp.server.transport_security import TransportSecuritySettings
 
 from gateway.boundary import (
     POLICY_VERSION,
@@ -16,9 +17,13 @@ from gateway.boundary import (
     KubernetesReader,
     ReadLogsResult,
 )
+from gateway.authority_http import HttpAuthorityProvider
 from gateway.k8s_reads import KubernetesReadAdapter
 
 DEV_AUTHORITY_ENV = "AGENTSHIELD_DEV_AUTHORITY"
+BACKEND_URL_ENV = "AGENTSHIELD_BACKEND_URL"
+CONTRACT_ID_ENV = "AGENTSHIELD_CONTRACT_ID"
+SHARED_SECRET_ENV = "GATEWAY_SHARED_SECRET"
 ActionIdFactory = Callable[[], str]
 
 
@@ -58,6 +63,20 @@ def _resolve_authority(
     action_id_factory: ActionIdFactory | None,
 ) -> tuple[AuthorityProvider, ActionIdFactory]:
     dev_authority_enabled = os.environ.get(DEV_AUTHORITY_ENV) == "1"
+    backend_url = os.environ.get(BACKEND_URL_ENV, "").strip()
+    if backend_url:
+        secret = os.environ.get(SHARED_SECRET_ENV, "")
+        contract_id = os.environ.get(CONTRACT_ID_ENV, "")
+        if not secret.strip() or not contract_id.strip():
+            raise AuthorityProviderRequired("Backend authority configuration is incomplete")
+        try:
+            configured_contract_id = str(UUID(contract_id))
+        except ValueError:
+            raise AuthorityProviderRequired("Backend authority configuration is invalid") from None
+        authority_provider = HttpAuthorityProvider(backend_url, secret, configured_contract_id)
+        action_id_factory = action_id_factory or (lambda: f"gateway-{uuid4()}")
+        return authority_provider, action_id_factory
+
     if authority_provider is None:
         if not dev_authority_enabled:
             raise AuthorityProviderRequired(
@@ -81,7 +100,25 @@ def _build_mcp_server(
     authority_provider: AuthorityProvider,
     action_id_factory: ActionIdFactory,
 ) -> FastMCP:
-    server = FastMCP("agentshield-gateway", host="127.0.0.1")
+    server = FastMCP(
+        "agentshield-gateway",
+        host="127.0.0.1",
+        transport_security=TransportSecuritySettings(
+            enable_dns_rebinding_protection=True,
+            allowed_hosts=[
+                "127.0.0.1:*",
+                "localhost:*",
+                "[::1]:*",
+                "gateway:9000",
+            ],
+            allowed_origins=[
+                "http://127.0.0.1:*",
+                "http://localhost:*",
+                "http://[::1]:*",
+                "http://gateway:9000",
+            ],
+        ),
+    )
     gateway = Gateway(
         authority_provider,
         adapter,

@@ -21,8 +21,8 @@ def _make_contract(parameters: dict) -> ContractCreate:
         requested_by="sre-oncall@agentshield.local",
         action=ActionRequest(
             action="scale_deployment",
-            target="deployment/checkout-api",
-            namespace="prod-checkout",
+        target="deployment/demo-app",
+        namespace="demo",
             parameters=parameters,
         ),
         constraints=ContractConstraints(
