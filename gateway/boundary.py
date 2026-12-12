@@ -297,9 +297,17 @@ class Gateway:
             )
             if self.authority.claim(action) is not True:
                 raise ValueError("claim refused")
-        except Exception:
+        except Exception as error:
             # Do not leak backend payloads or credentials through error strings.
-            raise Blocked("authority_or_claim_denied") from None
+            # Preserve only fixed authority reason codes; discard all exception text.
+            reason_code = getattr(error, "reason_code", None)
+            if reason_code not in {
+                "UNAUTHORIZED", "CONTRACT_NOT_FOUND", "CONTRACT_INACTIVE",
+                "CONTRACT_REVOKED", "CONTRACT_EXPIRED", "SCOPE_MISMATCH",
+                "APPROVAL_REQUIRED",
+            }:
+                reason_code = "authority_or_claim_denied"
+            raise Blocked(reason_code) from None
         try:
             if isinstance(args, GetDeploymentRequest):
                 result = self.adapter.get_deployment(args)
@@ -370,8 +378,15 @@ class Gateway:
                 return {"status": "aborted_before_dispatch", "reason_code": "AUTHORITY_CHANGED"}
         except Blocked:
             raise
-        except Exception:
-            raise Blocked("AUTHORITY_DENIED") from None
+        except Exception as error:
+            reason_code = getattr(error, "reason_code", None)
+            if reason_code not in {
+                "UNAUTHORIZED", "CONTRACT_NOT_FOUND", "CONTRACT_INACTIVE",
+                "CONTRACT_REVOKED", "CONTRACT_EXPIRED", "SCOPE_MISMATCH",
+                "APPROVAL_REQUIRED",
+            }:
+                reason_code = "AUTHORITY_DENIED"
+            raise Blocked(reason_code) from None
         try:
             if tool == "scale_deployment" and isinstance(args, ScaleDeploymentRequest):
                 rollout = self.adapter.scale(args.namespace, args.name, args.replicas)  # type: ignore[attr-defined]

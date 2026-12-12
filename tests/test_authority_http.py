@@ -48,6 +48,31 @@ def test_current_fails_closed_for_http_errors_and_bad_json(monkeypatch, response
     assert "private internal body" not in str(raised.value)
 
 
+def test_current_preserves_only_allowlisted_lifecycle_reason(monkeypatch):
+    monkeypatch.setattr(
+        httpx,
+        "request",
+        lambda *args, **kwargs: httpx.Response(
+            409, json={"reason_code": "CONTRACT_REVOKED"}
+        ),
+    )
+    with pytest.raises(AuthorityHttpError) as revoked:
+        _provider().current()
+    assert revoked.value.reason_code == "CONTRACT_REVOKED"
+
+    monkeypatch.setattr(
+        httpx,
+        "request",
+        lambda *args, **kwargs: httpx.Response(
+            409, json={"reason_code": "PRIVATE_BACKEND_DETAIL"}
+        ),
+    )
+    with pytest.raises(AuthorityHttpError) as unknown:
+        _provider().current()
+    assert unknown.value.reason_code == "AUTHORITY_UNAVAILABLE"
+    assert "PRIVATE_BACKEND_DETAIL" not in str(unknown.value)
+
+
 def test_timeout_fails_closed_without_leaking_secret(monkeypatch):
     def timeout(*args, **kwargs):
         raise httpx.TimeoutException(f"timeout contained {SECRET}")

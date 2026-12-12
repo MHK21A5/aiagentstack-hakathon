@@ -9,8 +9,25 @@ import httpx
 from gateway.boundary import Action, Authority
 
 
+_SAFE_AUTHORITY_REASONS = {
+    "UNAUTHORIZED",
+    "CONTRACT_NOT_FOUND",
+    "CONTRACT_INACTIVE",
+    "CONTRACT_REVOKED",
+    "CONTRACT_EXPIRED",
+    "SCOPE_MISMATCH",
+    "APPROVAL_REQUIRED",
+}
+
+
 class AuthorityHttpError(RuntimeError):
     """Sanitized authority-service transport or protocol failure."""
+
+    def __init__(self, message: str, reason_code: str = "AUTHORITY_UNAVAILABLE") -> None:
+        self.reason_code = (
+            reason_code if reason_code in _SAFE_AUTHORITY_REASONS else "AUTHORITY_UNAVAILABLE"
+        )
+        super().__init__(message)
 
 
 class HttpAuthorityProvider:
@@ -35,7 +52,14 @@ class HttpAuthorityProvider:
             f"{self._base_url}/internal/v1/authority/{self._contract_id}/current",
         )
         if response.status_code != 200:
-            raise AuthorityHttpError("authority current request was denied")
+            reason_code = "AUTHORITY_UNAVAILABLE"
+            try:
+                candidate = response.json().get("reason_code")
+                if candidate in _SAFE_AUTHORITY_REASONS:
+                    reason_code = candidate
+            except Exception:
+                pass
+            raise AuthorityHttpError("authority current request was denied", reason_code)
         self._json_object(response)
         try:
             return Authority.model_validate_json(response.content).model_dump()

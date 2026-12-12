@@ -5,13 +5,14 @@ from __future__ import annotations
 import hmac
 import os
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, ConfigDict
 
 from gateway.authority_http import HttpAuthorityProvider
 from gateway.boundary import Blocked, DispatchOutcomeUnknown, Gateway
+from gateway.k8s_reads import KubernetesReadAdapter
 from gateway.k8s_writes import KubernetesWriteAdapter
 
 
@@ -24,6 +25,26 @@ class ExecuteRequest(BaseModel):
     arguments: dict[str, Any]
 
 
+class _GatewayAdapter:
+    """Keep all Kubernetes client access inside gateway/ for reads and writes."""
+
+    def __init__(self) -> None:
+        self.reader = KubernetesReadAdapter.from_env()
+        self.writer = KubernetesWriteAdapter.from_env()
+
+    def get_deployment(self, arguments):
+        return self.reader.get_deployment(arguments)
+
+    def read_logs(self, arguments):
+        return self.reader.read_logs(arguments)
+
+    def scale(self, namespace: str, name: str, replicas: int):
+        return self.writer.scale(namespace, name, replicas)
+
+    def restart(self, namespace: str, name: str):
+        return self.writer.restart(namespace, name)
+
+
 def create_execute_app() -> FastAPI:
     secret = os.environ.get("GATEWAY_SHARED_SECRET", "")
     if not secret:
@@ -31,7 +52,7 @@ def create_execute_app() -> FastAPI:
     backend_url = os.environ.get("AGENTSHIELD_BACKEND_URL", "").strip()
     if not backend_url:
         raise RuntimeError("Backend authority URL is required")
-    adapter = KubernetesWriteAdapter.from_env()
+    adapter = _GatewayAdapter()
     application = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
     @application.post("/internal/v1/execute")
@@ -42,6 +63,7 @@ def create_execute_app() -> FastAPI:
         gateway = Gateway(
             HttpAuthorityProvider(backend_url, secret, str(payload.contract_id)),
             adapter,
+            action_id_factory=lambda: f"gateway-{uuid4()}",
         )
         try:
             result = gateway.execute(None, payload.tool, payload.arguments)
