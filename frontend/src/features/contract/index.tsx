@@ -51,7 +51,7 @@ export function ContractPage() {
 
   const [objective, setObjective] = useState('cpu_saturation_mitigation')
   const [namespace, setNamespace] = useState('demo')
-  const [deployment, setDeployment] = useState('web')
+  const [deployment, setDeployment] = useState('demo-app')
   const [selectedTools, setSelectedTools] = useState<string[]>([
     'scale_deployment',
   ])
@@ -261,7 +261,7 @@ export function ContractPage() {
                       id='contract-deployment'
                       value={deployment}
                       onChange={(e) => setDeployment(e.target.value)}
-                      placeholder='web'
+                      placeholder='demo-app'
                       required
                     />
                   </div>

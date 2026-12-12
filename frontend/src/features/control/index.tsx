@@ -493,7 +493,7 @@ export function ControlPage() {
                     id='run-objective'
                     value={objective}
                     onChange={(e) => setObjective(e.target.value)}
-                    placeholder='e.g., Diagnose 502s on demo/web and restore healthy replicas'
+                    placeholder='e.g., Diagnose 502s on demo/demo-app and restore healthy replicas'
                     disabled={!isActiveContract || startRunMutation.isPending}
                   />
                   {!isLoading && !isActiveContract && (

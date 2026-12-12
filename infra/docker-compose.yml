@@ -16,10 +16,16 @@ services:
 
   backend:
     build:
-      context: ../backend
-      dockerfile: Dockerfile
+      context: ..
+      dockerfile: app/Dockerfile
+    ports:
+      - "8000:8000"
     env_file:
-      - .env
+      - .env.example
+    environment:
+      AGENTSHIELD_DB_PATH: /app/data/agentshield.db
+    volumes:
+      - agentshield_data:/app/data
     depends_on:
       - gateway
     networks:
@@ -28,12 +34,21 @@ services:
 
   gateway:
     build:
-      context: ../gateway
-      dockerfile: Dockerfile
+      context: ..
+      dockerfile: gateway/Dockerfile
     env_file:
-      - .env
+      - .env.example
+    environment:
+      GATEWAY_HOST: 0.0.0.0
+      GATEWAY_PORT: "9000"
+      GATEWAY_KUBECONFIG: /run/secrets/gateway.kubeconfig
+    volumes:
+      - ./gateway.kubeconfig:/run/secrets/gateway.kubeconfig:ro
     networks:
       - internal_gateway
+
+volumes:
+  agentshield_data:
 
 networks:
   edge:
