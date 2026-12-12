@@ -112,3 +112,32 @@ then integrate backend authorization and audit before treating any MCP read as
 a contract-approved action. The current backend branch contains schemas and
 health routes but not the contract or claim endpoints needed for that flow.
 Keep credentials outside the repository and model context.
+
+## Current Control status monitor flow
+
+The authenticated backend route `GET /api/v1/cluster/deployment` uses the
+internal monitor authority service. That service creates contracts through the
+normal `ContractService` and policy evaluator, bound only to
+`get_deployments` for namespace `demo`, target `deployment/demo-app`, with
+`requires_approval=false` and a 1800-second lifetime. The server-owned
+`system:monitor` principal cannot be created through public contract endpoints,
+and it cannot request scale or restart. A still-active monitor contract is
+reused while more than five minutes remain; otherwise the service renews it.
+
+For each uncached status request, the backend posts the contract ID, fixed
+`get_deployment` tool and fixed `{namespace: demo, name: demo-app}` arguments
+to the private gateway listener at `/internal/v1/execute`, authenticated with
+`X-Gateway-Secret`. The gateway runs the existing `Gateway.execute` path, which
+revalidates current authority, claims the read action, then dispatches through
+the gateway-only Kubernetes reader. The private execute port is not published
+to the host. `AGENTSHIELD_CONTRACT_ID` remains exclusively for the separate
+agent-facing MCP read server.
+
+Status results are coalesced for four seconds. Denials and transport failures
+return a `BLOCK` status rather than reusing old deployment data. Each uncached
+read creates an `authority_claims` row and audit event; read claims do not
+consume contract `max_executions`, but they do grow the audit/claim tables.
+
+The Control screen's optional execution Objective is audit-only context. The
+backend records it with the execution audit event; it is never sent as a
+gateway tool argument and cannot change the contract-authorized action.

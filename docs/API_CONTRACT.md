@@ -435,3 +435,31 @@ The following items affect Developer A and/or Developer C and are documented as 
     - *Proposal*: Confirm whether the current `1s`–`30m` limit suits both short-lived demo contracts and production operational windows, or if a tighter minimum (e.g., `30s`) / maximum is preferred.
 5. **HTTP Route Versioning & `ApprovalResponse` / `ExecutionRequest` Shapes (Owner: All)**:
    - *Proposal*: Prefix endpoints with `/api/v1/` (e.g., `POST /api/v1/contracts`, `POST /api/v1/contracts/{id}/approvals`, `POST /api/v1/contracts/{id}/executions`) and define `ApprovalResponse` and `ExecutionRequest` schemas in the next sprint once endpoint contracts are agreed.
+
+## 11. Control Cluster Status Monitor
+
+`GET /api/v1/cluster/deployment` is an authenticated, read-only status route.
+It obtains a system-owned monitor contract through the normal contract and
+policy services. The monitor contract is restricted to `get_deployments` on
+`demo/demo-app`, requires no human approval, expires after 1800 seconds, and is
+reused only while more than five minutes remain. The reserved
+`system:monitor` principal is not available through public contract creation
+or execution inputs and cannot authorize scale or restart.
+
+For each uncached status request, the backend calls the gateway's private
+`POST /internal/v1/execute` endpoint with the fixed `get_deployment` arguments
+and `X-Gateway-Secret`. The gateway's normal `Gateway.execute` flow still checks
+current authority, records a claim and dispatches to the gateway-only
+Kubernetes reader. The listener is on its own internal port and is not
+published to the host. `AGENTSHIELD_CONTRACT_ID` continues to configure only
+the separate agent-facing MCP read tools.
+
+Successful status responses are cached/coalesced for four seconds. A denial or
+gateway error returns a blocked/denied response, never stale deployment data.
+Each uncached status read creates one `authority_claims` row and an audit
+event; these read claims do not consume `max_executions`, but the claim/audit
+tables will grow with uncached polling traffic.
+
+The optional `ExecutionRequest.objective` is plain-text audit context only. It
+does not modify the stored action, policy decision, authority scope, or
+gateway arguments.
