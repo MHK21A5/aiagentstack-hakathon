@@ -52,11 +52,16 @@ describe('Contract form scope helpers', () => {
     expect(logs.action.parameters).toEqual({ tail_lines: 100 })
   })
 
-  it('keeps legacy actions visible in the catalog but marks them non-executable', () => {
-    expect(TOOL_CATALOG).toContain('get_pods')
-    expect(TOOL_CATALOG).toContain('list_pods')
-    expect(TOOL_CATALOG).toContain('describe_pod')
+  it('classifies current gateway tools as executable and unknown names as non-executable', () => {
+    expect(TOOL_CATALOG).toEqual([
+      'get_deployment',
+      'read_logs',
+      'scale_deployment',
+      'restart_deployment',
+    ])
+    for (const tool of TOOL_CATALOG) {
+      expect(isExecutableContractAction(tool)).toBe(true)
+    }
     expect(isExecutableContractAction('get_pods')).toBe(false)
-    expect(isExecutableContractAction('get_deployments')).toBe(true)
   })
 })

@@ -20,6 +20,7 @@ import {
   useContractQuery,
   useCreateContractMutation,
   useRevokeContractMutation,
+  type ContractCreatePayload,
 } from '@/lib/api'
 import { AgentShieldHeader } from '@/components/agentshield-header'
 import { Main } from '@/components/layout/main'
@@ -70,6 +71,61 @@ const TOOL_DESCRIPTIONS: Record<
     tier: 'REVIEW',
     description: 'Requires operator approval before dispatch',
   },
+}
+
+export function clampContractDurationSeconds(value: string | number): number {
+  const parsed = Number.parseInt(String(value), 10)
+  const normalized = Number.isNaN(parsed) ? 1800 : parsed
+  return Math.min(1800, Math.max(1, normalized))
+}
+
+export function formatPreviewTarget(
+  namespace: string,
+  deployment: string
+): string {
+  const name = deployment.trim().replace(/^deployment\//, '')
+  return `${namespace.trim()}/${name}`
+}
+
+export function buildContractPayload(input: {
+  action: string
+  namespace: string
+  deployment: string
+  replicas: number
+  durationSeconds: number
+  objective: string
+}): ContractCreatePayload {
+  const target = input.deployment.startsWith('deployment/')
+    ? input.deployment
+    : `deployment/${input.deployment}`
+  const parameters: Record<string, unknown> =
+    input.action === 'scale_deployment'
+      ? {
+          replicas: Math.min(3, Math.max(1, input.replicas)),
+          reason: input.objective.trim() || 'cpu_saturation_mitigation',
+        }
+      : input.action === 'get_pod_logs' || input.action === 'read_logs'
+        ? { tail_lines: 100 }
+        : {}
+
+  return {
+    agent: {
+      agent_id: 'agent-k8s-remediator-01',
+      agent_name: 'Kubernetes Remediation Agent',
+    },
+    requested_by: 'sre-oncall@agentshield.local',
+    action: {
+      action: input.action,
+      target,
+      namespace: input.namespace.trim(),
+      parameters,
+    },
+    constraints: {
+      requires_approval: true,
+      max_executions: 1,
+      expires_in_seconds: input.durationSeconds,
+    },
+  }
 }
 
 export function ContractPage() {
