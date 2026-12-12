@@ -32,3 +32,5 @@ __pycache__/
 .env.*
 !.env.example
 *kubeconfig*
+!infra/make-gateway-kubeconfig.ps1
+data/

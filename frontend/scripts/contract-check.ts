@@ -1,69 +1,89 @@
 import { z } from 'zod'
 
-const ActionStateSchema = z.enum([
-  'REVIEW',
-  'APPROVED',
-  'EXECUTING',
-  'SUCCEEDED',
-  'FAILED',
-  'UNKNOWN',
-])
+export const PolicyDecisionSchema = z.enum(['ALLOW', 'REVIEW', 'BLOCK'])
 
-const DecisionSchema = z.enum(['ALLOW', 'REVIEW', 'BLOCK'])
-
-const ContractStatusSchema = z.enum([
+export const ContractStatusSchema = z.enum([
+  'DRAFT',
+  'PENDING_APPROVAL',
   'ACTIVE',
-  'PENDING',
   'REVOKED',
   'EXPIRED',
-  'UNKNOWN',
 ])
 
-const RunStateSchema = z.enum([
+export const ApprovalStatusSchema = z.enum([
+  'PENDING',
+  'APPROVED',
+  'REJECTED',
+  'REVOKED',
+  'EXPIRED',
+])
+
+export const ApprovalDecisionSchema = z.enum(['APPROVE', 'REJECT'])
+
+export const ExecutionStatusSchema = z.enum([
+  'NOT_STARTED',
+  'PENDING',
   'RUNNING',
-  'PAUSED',
-  'STOPPED',
-  'REVOKING',
+  'SUCCEEDED',
+  'FAILED',
+  'BLOCKED',
   'UNKNOWN',
 ])
 
-const ContractInfoSchema = z.object({
-  id: z.string(),
+export const AgentIdentitySchema = z.object({
+  agent_id: z.string(),
+  agent_name: z.string(),
+})
+
+export const ActionRequestSchema = z.object({
+  action: z.string(),
   target: z.string(),
-  tools: z.array(z.string()),
-  replicas: z.object({
-    min: z.number(),
-    max: z.number(),
-    current: z.number(),
-  }),
-  durationMinutes: z.number(),
+  namespace: z.string(),
+  parameters: z.record(z.string(), z.unknown()),
+})
+
+export const ContractConstraintsSchema = z.object({
+  requires_approval: z.boolean(),
+  max_executions: z.number().int().positive(),
+  expires_in_seconds: z.number().int().min(1).max(86400),
+})
+
+export const ContractResponseSchema = z.object({
+  contract_id: z.string().uuid(),
+  version: z.number().int().positive(),
   status: ContractStatusSchema,
-  runState: RunStateSchema,
-  expiresAt: z.string(),
-  confirmed: z.boolean(),
+  agent: AgentIdentitySchema,
+  action: ActionRequestSchema,
+  constraints: ContractConstraintsSchema,
+  policy_decision: PolicyDecisionSchema,
+  digest: z.string().regex(/^sha256:[0-9a-f]{64}$/),
+  created_at: z.string(),
+  expires_at: z.string(),
 })
 
-const ApprovalActionSchema = z.object({
-  id: z.string(),
-  tool: z.string(),
-  normalizedArgs: z.record(z.string(), z.unknown()),
-  riskText: z.string(),
-  deadline: z.string(),
-  action_digest: z.string(),
-  version: z.number(),
-  state: ActionStateSchema,
-  decision: DecisionSchema,
-  reasonCode: z.string().optional(),
+export const HealthResponseSchema = z.object({
+  status: z.literal('healthy'),
+  service: z.literal('agentshield-api'),
+  api_version: z.literal('v1'),
 })
 
-const AuditEntrySchema = z.object({
-  id: z.string(),
-  timestamp: z.string(),
-  tool: z.string(),
-  decision: DecisionSchema,
-  state: ActionStateSchema,
-  actionId: z.string(),
-  reasonCode: z.string().optional(),
+export const PodSummarySchema = z.object({
+  name: z.string(),
+  phase: z.string().nullable(),
+  restarts: z.number().int(),
+})
+
+export const GetDeploymentResultSchema = z.object({
+  decision: z.enum(['ALLOW', 'BLOCK']),
+  reason_code: z.string(),
+  namespace: z.string().nullable().optional(),
+  deployment: z.string().nullable().optional(),
+  desired_replicas: z.number().int().nullable().optional(),
+  ready_replicas: z.number().int().nullable().optional(),
+  available_replicas: z.number().int().nullable().optional(),
+  image: z.string().nullable().optional(),
+  rollout_complete: z.boolean().nullable().optional(),
+  pods: z.array(PodSummarySchema),
 })
 
 interface CheckResult {
@@ -76,16 +96,16 @@ interface CheckResult {
 const rawBase = process.env.VITE_API_URL?.trim()
 if (!rawBase) {
   console.error(
-    'Error: VITE_API_URL is not set. Example: VITE_API_URL=http://localhost:8000 pnpm contract:check'
+    'Error: VITE_API_URL is not set. Example: VITE_API_URL=http://127.0.0.1:8000 corepack pnpm contract:check'
   )
   process.exit(1)
 }
 const baseUrl = rawBase.replace(/\/+$/, '')
 
 const checks: Array<{ path: string; schema: z.ZodTypeAny }> = [
-  { path: '/contract', schema: ContractInfoSchema },
-  { path: '/approvals', schema: z.array(ApprovalActionSchema) },
-  { path: '/audit', schema: z.array(AuditEntrySchema) },
+  { path: '/api/v1/health', schema: HealthResponseSchema },
+  { path: '/api/v1/contracts', schema: z.array(ContractResponseSchema) },
+  { path: '/api/v1/cluster/deployment', schema: GetDeploymentResultSchema },
 ]
 
 const results: CheckResult[] = []

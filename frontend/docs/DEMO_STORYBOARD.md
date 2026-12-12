@@ -10,13 +10,13 @@
 
 ## Scene 1 — Delegate
 - **Route:** `/contract`
-- **Shown on screen:** Scoped execution contract card (`ctr_demo_web_01`) with target `demo/web`, allowed tools (`kubectl.scale`, `kubectl.rollout_restart`, `http.probe`, `logs.tail`), replica bounds `1-3`, and `30 min` duration. Operator clicks **Confirm** (button locks to **Confirmed**).
+- **Shown on screen:** Scoped execution contract card (`ctr_demo_web_01`) with target `demo/demo-app`, allowed tools (`scale_deployment`, `restart_deployment`, `get_pods`, `get_pod_logs`), replica bounds `1-3`, and `30 min` duration. Operator clicks **Confirm** (button locks to **Confirmed**).
 - **Real:** UI state transition, disabled-after-click guard, `POST /contract/confirm` call when `VITE_API_URL` is set.
 - **Labeled Fixture:** `FIXTURE DATA` banner visible when `VITE_API_URL` is unset; contract payload comes from `fixtures.ts`.
 
 ## Scene 2 — Diagnose
 - **Route:** `/control`
-- **Shown on screen:** Contract Status (`ACTIVE`), live 1s Expiry Countdown, Run State (`RUNNING`), and the **Start Run** card where the operator enters an objective (e.g., *"Diagnose 502s on demo/web and restore healthy replicas"*) and clicks **Start**.
+- **Shown on screen:** Contract Status (`ACTIVE`), live 1s Expiry Countdown, Run State (`RUNNING`), and the **Start Run** card where the operator enters an objective (e.g., *"Diagnose 502s on demo/demo-app and restore healthy replicas"*) and clicks **Start**.
 - **Real:** Live countdown timer, `ACTIVE` contract guard on **Start**, `POST /runs` call in real mode, 3s polling.
 - **Labeled Fixture:** `FIXTURE DATA` banner when `VITE_API_URL` is unset; fixture `startRun` appends a `run.start` event to the in-memory audit log.
 
@@ -28,7 +28,7 @@
 
 ## Scene 4 — Consent
 - **Route:** `/approvals`
-- **Shown on screen:** Approval card for `kubectl.scale` (`act_01J9X7K2M4`, `v1`) displaying normalized args (`namespace: demo`, `deployment: web`, `replicas: 3`), risk text, deadline, and `action_digest`. Operator clicks **Approve once** -> HTTP `202` transitions state to `APPROVED` (queued, never `SUCCEEDED`) with an info toast. Rapid double-clicks are blocked.
+- **Shown on screen:** Approval card for `scale_deployment` (`act_01J9X7K2M4`, `v1`) displaying normalized args (`namespace: demo`, `target: deployment/demo-app`, `replicas: 3`), risk text, deadline, and `action_digest`. Operator clicks **Approve once** -> HTTP `202` transitions state to `APPROVED` (queued, never `SUCCEEDED`) with an info toast. Rapid double-clicks are blocked.
 - **Real:** Synchronous double-click guard (`inFlightRef`), `{ action_digest, expected_version }` payload to `POST /actions/{id}/approve`, HTTP `202` -> `APPROVED` mapping, stale/expired approval disabling.
 - **Labeled Fixture:** `FIXTURE DATA` banner when `VITE_API_URL` is unset; fixture `approveAction` updates in-memory state to `APPROVED` and appends to audit log.
 

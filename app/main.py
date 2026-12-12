@@ -16,6 +16,7 @@ from app.api.v1.admin import router as admin_v1_router
 from app.api.v1.approvals import router as approvals_v1_router
 from app.api.v1.audit import router as audit_v1_router
 from app.api.v1.auth import router as auth_v1_router
+from app.api.v1.cluster import router as cluster_v1_router
 from app.api.v1.contracts import router as contracts_v1_router
 from app.api.v1.executions import router as executions_v1_router
 from app.db.database import ContractDatabase
@@ -261,4 +262,6 @@ v1_router.include_router(contracts_v1_router)
 v1_router.include_router(approvals_v1_router)
 v1_router.include_router(executions_v1_router)
 v1_router.include_router(audit_v1_router)
+v1_router.include_router(cluster_v1_router)
+v1_router.include_router(cluster_v1_router)
 app.include_router(v1_router)

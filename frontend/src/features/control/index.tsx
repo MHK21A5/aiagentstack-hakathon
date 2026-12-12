@@ -15,6 +15,10 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
+  TRANSPORT_MODE,
+  isEndpointUnavailableError,
+  isGatewayUnreachableError,
+  useClusterDeploymentQuery,
   useContractQuery,
   useRevokeContractMutation,
   useStartRunMutation,
@@ -73,8 +77,14 @@ function ContractStatusBadge({ status }: { status: ContractStatus }) {
       className:
         'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300',
     },
-    PENDING: {
-      label: 'PENDING',
+    DRAFT: {
+      label: 'DRAFT',
+      icon: Clock,
+      className:
+        'border-zinc-500/40 bg-zinc-500/15 text-zinc-700 dark:text-zinc-300',
+    },
+    PENDING_APPROVAL: {
+      label: 'PENDING_APPROVAL',
       icon: Clock,
       className:
         'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300',
@@ -117,6 +127,12 @@ function RunStateBadge({ state }: { state: RunState }) {
     RunState,
     { label: string; icon: typeof PlayCircle; className: string }
   > = {
+    NOT_STARTED: {
+      label: 'NOT_STARTED',
+      icon: Clock,
+      className:
+        'border-zinc-500/40 bg-zinc-500/15 text-zinc-700 dark:text-zinc-300',
+    },
     RUNNING: {
       label: 'RUNNING',
       icon: PlayCircle,
@@ -174,6 +190,7 @@ export function ControlPage() {
   } = useContractQuery()
   const revokeMutation = useRevokeContractMutation()
   const startRunMutation = useStartRunMutation()
+  const clusterQuery = useClusterDeploymentQuery()
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [objective, setObjective] = useState('')
@@ -193,6 +210,13 @@ export function ControlPage() {
   const isActiveContract = contract?.status === 'ACTIVE' && !isExpired
   const showStale = !isLoading && !isError && isStale && !isFetching
 
+  const isRevokeUnavailable = isEndpointUnavailableError(revokeMutation.error)
+  const isStartRunUnavailable = isEndpointUnavailableError(
+    startRunMutation.error
+  )
+  const isClusterUnreachable =
+    clusterQuery.isError && isGatewayUnreachableError(clusterQuery.error)
+
   const handleRevoke = () => {
     revokeMutation.mutate(undefined, {
       onSuccess: () => {
@@ -200,6 +224,10 @@ export function ControlPage() {
         toast.warning('Contract revoked. In-flight work may still complete.')
       },
       onError: (err) => {
+        if (isEndpointUnavailableError(err)) {
+          setConfirmOpen(false)
+          return
+        }
         toast.error(
           err instanceof Error ? err.message : 'Failed to revoke contract'
         )
@@ -217,6 +245,7 @@ export function ControlPage() {
         toast.info('Run started under active contract.')
       },
       onError: (err) => {
+        if (isEndpointUnavailableError(err)) return
         toast.error(
           err instanceof Error ? err.message : 'Failed to start run'
         )
@@ -249,58 +278,65 @@ export function ControlPage() {
             </p>
           </div>
 
-          <div className='flex items-center gap-2'>
-            {showStale && (
-              <Badge
-                variant='outline'
-                className='gap-1.5 border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300'
-              >
-                <AlertTriangle className='size-3.5' aria-hidden='true' />
-                Stale data
-              </Badge>
-            )}
-
-            <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-              <AlertDialogTrigger asChild>
-                <Button
-                  variant='destructive'
-                  size='lg'
-                  disabled={!canStop}
-                  className='gap-2 font-semibold'
+          <div className='flex flex-col items-end gap-1.5'>
+            <div className='flex items-center gap-2'>
+              {showStale && (
+                <Badge
+                  variant='outline'
+                  className='gap-1.5 border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300'
                 >
-                  <AlertOctagon className='size-4' aria-hidden='true' />
-                  {isRevoked
-                    ? 'Contract Revoked'
-                    : isExpired
-                      ? 'Contract Expired'
-                      : 'STOP / Revoke'}
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Revoke Execution Contract?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    Stopping the contract will block all new actions immediately.{' '}
-                    <strong>In-flight work may still complete.</strong> This action
-                    cannot be undone.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel disabled={revokeMutation.isPending}>
-                    Cancel
-                  </AlertDialogCancel>
-                  <AlertDialogAction
-                    onClick={handleRevoke}
-                    disabled={revokeMutation.isPending}
-                    className='bg-destructive text-destructive-foreground hover:bg-destructive/90'
+                  <AlertTriangle className='size-3.5' aria-hidden='true' />
+                  Stale data
+                </Badge>
+              )}
+
+              <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+                <AlertDialogTrigger asChild>
+                  <Button
+                    variant='destructive'
+                    size='lg'
+                    disabled={!canStop}
+                    className='gap-2 font-semibold'
                   >
-                    {revokeMutation.isPending
-                      ? 'Revoking...'
-                      : 'Confirm STOP / Revoke'}
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
+                    <AlertOctagon className='size-4' aria-hidden='true' />
+                    {isRevoked
+                      ? 'Contract Revoked'
+                      : isExpired
+                        ? 'Contract Expired'
+                        : 'STOP / Revoke'}
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Revoke Execution Contract?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      Stopping the contract will block all new actions immediately.{' '}
+                      <strong>In-flight work may still complete.</strong> This action
+                      cannot be undone.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel disabled={revokeMutation.isPending}>
+                      Cancel
+                    </AlertDialogCancel>
+                    <AlertDialogAction
+                      onClick={handleRevoke}
+                      disabled={revokeMutation.isPending}
+                      className='bg-destructive text-destructive-foreground hover:bg-destructive/90'
+                    >
+                      {revokeMutation.isPending
+                        ? 'Revoking...'
+                        : 'Confirm STOP / Revoke'}
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            </div>
+            {isRevokeUnavailable && (
+              <p className='text-xs text-amber-800 dark:text-amber-300'>
+                Not available on backend yet
+              </p>
+            )}
           </div>
         </div>
 
@@ -385,6 +421,15 @@ export function ControlPage() {
                   {contract ? (
                     <span>
                       Contract ID: <code className='font-mono'>{contract.id}</code>
+                      {contract.otherContractsCount ? (
+                        <span className='ms-1.5'>
+                          ({contract.otherContractsCount} older{' '}
+                          {contract.otherContractsCount === 1
+                            ? 'contract'
+                            : 'contracts'}
+                          )
+                        </span>
+                      ) : null}
                     </span>
                   ) : (
                     <Skeleton className='h-4 w-40' />
@@ -399,7 +444,9 @@ export function ControlPage() {
                     {isLoading ? (
                       <Skeleton className='h-8 w-24' />
                     ) : isRevoked ? (
-                      'Revoked'
+                      'REVOKED'
+                    ) : isExpired ? (
+                      'EXPIRED'
                     ) : contract ? (
                       formatCountdown(contract.expiresAt, nowMs)
                     ) : (
@@ -407,16 +454,18 @@ export function ControlPage() {
                     )}
                   </CardTitle>
                 </CardHeader>
-                <CardContent className='text-xs text-muted-foreground'>
-                  {contract ? (
-                    <span>
-                      Expires at{' '}
-                      {new Date(contract.expiresAt).toLocaleTimeString()}
-                    </span>
-                  ) : (
-                    <Skeleton className='h-4 w-36' />
-                  )}
-                </CardContent>
+                {!isRevoked && !isExpired && (
+                  <CardContent className='text-xs text-muted-foreground'>
+                    {contract ? (
+                      <span>
+                        Expires at{' '}
+                        {new Date(contract.expiresAt).toLocaleTimeString()}
+                      </span>
+                    ) : (
+                      <Skeleton className='h-4 w-36' />
+                    )}
+                  </CardContent>
+                )}
               </Card>
 
               <Card>
@@ -433,7 +482,10 @@ export function ControlPage() {
                 <CardContent className='text-xs text-muted-foreground'>
                   {contract ? (
                     <span>
-                      Target: <code className='font-mono'>{contract.target}</code>
+                      Target:{' '}
+                      <code className='font-mono'>
+                        {contract.target || '—'}
+                      </code>
                     </span>
                   ) : (
                     <Skeleton className='h-4 w-32' />
@@ -456,12 +508,17 @@ export function ControlPage() {
                     id='run-objective'
                     value={objective}
                     onChange={(e) => setObjective(e.target.value)}
-                    placeholder='e.g., Diagnose 502s on demo/web and restore healthy replicas'
+                    placeholder='e.g., Diagnose 502s on demo/demo-app and restore healthy replicas'
                     disabled={!isActiveContract || startRunMutation.isPending}
                   />
                   {!isLoading && !isActiveContract && (
                     <p className='text-xs text-muted-foreground'>
                       Start is disabled because there is no ACTIVE contract.
+                    </p>
+                  )}
+                  {isStartRunUnavailable && (
+                    <p className='rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-900 dark:text-amber-200'>
+                      Not available on backend yet
                     </p>
                   )}
                 </CardContent>
@@ -472,6 +529,103 @@ export function ControlPage() {
                   </Button>
                 </CardFooter>
               </form>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <div className='flex flex-wrap items-center justify-between gap-2'>
+                  <div>
+                    <CardTitle className='text-base'>Cluster (real)</CardTitle>
+                    <CardDescription>
+                      Live deployment state for{' '}
+                      <code className='font-mono'>demo/demo-app</code> polled every 5s.
+                    </CardDescription>
+                  </div>
+                  <div className='flex items-center gap-1.5'>
+                    {TRANSPORT_MODE === 'fixture' && (
+                      <Badge
+                        variant='outline'
+                        className='border-amber-500/40 bg-amber-500/15 font-mono text-xs text-amber-800 dark:text-amber-300'
+                      >
+                        FIXTURE
+                      </Badge>
+                    )}
+                    <Badge variant='secondary' className='font-mono text-xs'>
+                      Gateway read
+                    </Badge>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {clusterQuery.isLoading ? (
+                  <div className='space-y-2'>
+                    <Skeleton className='h-4 w-48' />
+                    <Skeleton className='h-4 w-64' />
+                  </div>
+                ) : isClusterUnreachable ? (
+                  <p className='rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200'>
+                    Gateway not reachable
+                  </p>
+                ) : clusterQuery.isError ? (
+                  <p className='text-xs text-destructive'>
+                    {clusterQuery.error instanceof Error
+                      ? clusterQuery.error.message
+                      : 'Failed to load cluster status'}
+                  </p>
+                ) : clusterQuery.data ? (
+                  <div className='space-y-3 text-xs'>
+                    <dl className='grid gap-3 sm:grid-cols-3'>
+                      <div className='rounded-md border p-2.5'>
+                        <dt className='text-muted-foreground'>Replicas (Ready / Desired)</dt>
+                        <dd className='mt-0.5 font-mono text-sm font-semibold'>
+                          {clusterQuery.data.ready_replicas ?? '—'} /{' '}
+                          {clusterQuery.data.desired_replicas ?? '—'}
+                        </dd>
+                      </div>
+                      <div className='rounded-md border p-2.5'>
+                        <dt className='text-muted-foreground'>Image</dt>
+                        <dd className='mt-0.5 truncate font-mono font-medium'>
+                          {clusterQuery.data.image ?? '—'}
+                        </dd>
+                      </div>
+                      <div className='rounded-md border p-2.5'>
+                        <dt className='text-muted-foreground'>Rollout Complete</dt>
+                        <dd className='mt-0.5 font-mono font-semibold'>
+                          {clusterQuery.data.rollout_complete === null ||
+                          clusterQuery.data.rollout_complete === undefined
+                            ? '—'
+                            : clusterQuery.data.rollout_complete
+                              ? 'true'
+                              : 'false'}
+                        </dd>
+                      </div>
+                    </dl>
+                    <div>
+                      <p className='mb-1.5 font-medium text-muted-foreground'>
+                        Pods ({clusterQuery.data.pods.length})
+                      </p>
+                      {clusterQuery.data.pods.length === 0 ? (
+                        <p className='text-muted-foreground'>No pods reported.</p>
+                      ) : (
+                        <div className='flex flex-wrap gap-2'>
+                          {clusterQuery.data.pods.map((pod) => (
+                            <Badge
+                              key={pod.name}
+                              variant='outline'
+                              className='gap-1.5 font-mono text-xs'
+                            >
+                              <span>{pod.name}</span>
+                              <span className='text-muted-foreground'>
+                                {pod.phase ?? 'Unknown'} · {pod.restarts}r
+                              </span>
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ) : null}
+              </CardContent>
             </Card>
           </div>
         )}
