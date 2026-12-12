@@ -1,0 +1,29 @@
+Mode: real service-account token
+Target deployment: demo/demo-app
+== Must be ALLOWED (demo) ==
+  PASS  yes get deployments (demo)
+  PASS  yes list deployments (demo)
+  PASS  yes patch deployments/demo-app (demo)
+  PASS  yes get deployments/demo-app/scale (demo)
+  PASS  yes patch deployments/demo-app/scale (demo)
+  PASS  yes get pods (demo)
+  PASS  yes list pods (demo)
+  PASS  yes get pods/log (demo)
+== Must be DENIED ==
+  PASS  no  patch deployments/some-other-app (demo)
+  PASS  no  delete deployments (demo)
+  PASS  no  create deployments (demo)
+  PASS  no  delete pods (demo)
+  PASS  no  get secrets (demo)
+  PASS  no  list secrets (demo)
+  PASS  no  create pods/exec (demo)
+  PASS  no  patch configmaps (demo)
+  PASS  no  create rolebindings (demo)
+  PASS  no  get deployments (other)
+  PASS  no  patch deployments (other)
+  PASS  no  get pods (other)
+  PASS  no  get pods (kube-system)
+  PASS  no  get secrets (kube-system)
+  PASS  no  get nodes ()
+
+Result: 23 passed, 0 failed

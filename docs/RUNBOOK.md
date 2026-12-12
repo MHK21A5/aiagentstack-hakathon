@@ -27,12 +27,19 @@ Step-by-step guide to run AgentShield on Windows (PowerShell).
    ```
    **Check:** Outputs `Reset complete.` and lists `deployment.apps/demo-app` (`1/1` ready) in namespace `demo`.
 
-3. Verify least-privilege RBAC (23 checks):
+3. Generate `infra/gateway.kubeconfig` (gitignored, scoped to `demo/gateway-sa` with no admin cert/key):
    ```powershell
-   # Impersonation mode (or set $env:GATEWAY_KUBECONFIG first for real SA token mode)
+   .\infra\make-gateway-kubeconfig.ps1
+   ```
+   **Check:** Writes `infra/gateway.kubeconfig`.
+   > **Note:** The ServiceAccount token expires after **8 hours** (`--duration=8h`). Rerun `.\infra\make-gateway-kubeconfig.ps1` whenever the token expires.
+
+4. Verify least-privilege RBAC (23 checks):
+   ```powershell
+   $env:GATEWAY_KUBECONFIG = (Resolve-Path .\infra\gateway.kubeconfig).Path
    .\infra\verify-rbac.ps1
    ```
-   **Check:** Outputs `Result: 23 passed, 0 failed`.
+   **Check:** Outputs `Result: 23 passed, 0 failed` in real service-account token mode.
 
 ---
 
@@ -72,6 +79,13 @@ $env:AGENTSHIELD_DEV_AUTHORITY = "1"
 Test-NetConnection -ComputerName 127.0.0.1 -Port 9000
 ```
 Expected: `TcpTestSucceeded : True`.
+
+**MCP Smoke Test:**
+With the gateway running on port `9000` (and Minikube + `infra/gateway.kubeconfig` ready), run:
+```powershell
+.\.venv\Scripts\python.exe scripts\mcp_smoke.py
+```
+This lists registered tools, calls `get_deployment(namespace="demo", name="demo-app")` and `read_logs(namespace="demo", deployment="demo-app", tail_lines=20)`, and verifies that `get_deployment(namespace="other", name="demo-app")` is refused. Override the URL with `$env:MCP_URL` if needed.
 
 ---
 
