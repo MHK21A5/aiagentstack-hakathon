@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import time
@@ -19,6 +20,7 @@ from app.api.deps import (
     get_current_user,
     record_authorization_denied,
 )
+from app.core.target import TARGET_DEPLOYMENT, TARGET_NAMESPACE
 from app.db.database import ContractDatabase
 from app.schemas.v1.audit import AuditEventType
 from app.schemas.v1.auth import UserResponse, UserRole
@@ -56,8 +58,8 @@ def _denied(reason_code: str) -> dict[str, Any]:
     return {
         "decision": "BLOCK",
         "reason_code": reason_code,
-        "namespace": "demo",
-        "deployment": "demo-app",
+        "namespace": TARGET_NAMESPACE,
+        "deployment": TARGET_DEPLOYMENT,
         "desired_replicas": None,
         "ready_replicas": None,
         "available_replicas": None,
@@ -83,7 +85,7 @@ async def fetch_gateway_deployment(
                 json={
                     "contract_id": contract_id,
                     "tool": "get_deployment",
-                    "arguments": {"namespace": "demo", "name": "demo-app"},
+                    "arguments": {"namespace": TARGET_NAMESPACE, "name": TARGET_DEPLOYMENT},
                 },
             )
             if response.status_code != 200:
@@ -95,7 +97,10 @@ async def fetch_gateway_deployment(
         return _denied("INVALID_GATEWAY_RESULT")
     if payload.get("status") == "blocked" or payload.get("decision") != "ALLOW":
         return _denied("GATEWAY_DENIED")
-    if payload.get("namespace") != "demo" or payload.get("deployment") != "demo-app":
+    if (
+        payload.get("namespace") != TARGET_NAMESPACE
+        or payload.get("deployment") != TARGET_DEPLOYMENT
+    ):
         return _denied("SCOPE_MISMATCH")
     pods = payload.get("pods")
     if not isinstance(pods, list):
@@ -104,8 +109,8 @@ async def fetch_gateway_deployment(
     return {
         "decision": "ALLOW",
         "reason_code": "AUTHORITY_CLAIMED",
-        "namespace": "demo",
-        "deployment": "demo-app",
+        "namespace": TARGET_NAMESPACE,
+        "deployment": TARGET_DEPLOYMENT,
         "desired_replicas": payload.get("desired_replicas"),
         "ready_replicas": payload.get("ready_replicas"),
         "available_replicas": payload.get("available_replicas"),
@@ -221,3 +226,16 @@ async def get_cluster_deployment(
         cached_at = time.monotonic()
         _deployment_cache[cache_key] = (cached_at + CACHE_TTL_SECONDS, payload)
     return JSONResponse(status_code=status.HTTP_200_OK, content=payload)
+
+
+async def read_monitor_status_payload(
+    database: ContractDatabase,
+    current_user: UserResponse,
+) -> dict[str, Any]:
+    """Reuse the authenticated cluster route's exact monitor/cache/gateway read path."""
+    response = await get_cluster_deployment(database=database, current_user=current_user)
+    try:
+        payload = json.loads(response.body)
+    except (TypeError, ValueError):
+        return _denied("INVALID_GATEWAY_RESULT")
+    return payload if isinstance(payload, dict) else _denied("INVALID_GATEWAY_RESULT")

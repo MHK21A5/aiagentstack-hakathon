@@ -9,6 +9,7 @@ from typing import Callable, Literal, Protocol, TypeGuard, overload
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from gateway.redact import redact
+from gateway.target import TARGET_DEPLOYMENT, TARGET_NAMESPACE
 
 POLICY_VERSION = "read-v1"
 
@@ -177,7 +178,8 @@ class ReasonCode(str, Enum):
 
 
 def decide(tool: str, arguments: ToolArguments, authority: Authority) -> str:
-    if arguments.namespace != "demo" or arguments.name != "demo-app":
+    target = getattr(arguments, "name", None) or getattr(arguments, "deployment", None)
+    if arguments.namespace != TARGET_NAMESPACE or target != TARGET_DEPLOYMENT:
         return ReasonCode.TARGET_BLOCKED
     if tool not in authority.allowed_tools:
         return ReasonCode.TOOL_UNDELEGATED

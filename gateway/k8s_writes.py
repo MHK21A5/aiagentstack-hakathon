@@ -10,6 +10,8 @@ from typing import Callable
 
 from kubernetes import client, config
 
+from gateway.target import TARGET_DEPLOYMENT, TARGET_NAMESPACE
+
 
 class KubernetesWriteError(RuntimeError):
     pass
@@ -43,7 +45,7 @@ class KubernetesWriteAdapter:
 
     @staticmethod
     def _target(namespace: str, name: str) -> None:
-        if namespace != "demo" or name != "demo-app":
+        if namespace != TARGET_NAMESPACE or name != TARGET_DEPLOYMENT:
             raise KubernetesWriteError("target is not permitted")
 
     def scale(self, namespace: str, name: str, replicas: int) -> dict[str, object]:

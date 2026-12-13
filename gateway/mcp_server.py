@@ -18,6 +18,7 @@ from gateway.boundary import (
     ReadLogsResult,
 )
 from gateway.authority_http import HttpAuthorityProvider
+from gateway.target import TARGET_DEPLOYMENT, TARGET_NAMESPACE
 from gateway.k8s_reads import KubernetesReadAdapter
 
 DEV_AUTHORITY_ENV = "AGENTSHIELD_DEV_AUTHORITY"
@@ -46,8 +47,8 @@ class _DevelopmentAuthorityProvider:
             "confirmed": True,
             "issued_at": now - timedelta(minutes=1),
             "expires_at": now + timedelta(minutes=5),
-            "namespace": "demo",
-            "deployment": "demo-app",
+            "namespace": TARGET_NAMESPACE,
+            "deployment": TARGET_DEPLOYMENT,
             "allowed_tools": ("get_deployment", "read_logs"),
         }
 
