@@ -463,3 +463,63 @@ tables will grow with uncached polling traffic.
 The optional `ExecutionRequest.objective` is plain-text audit context only. It
 does not modify the stored action, policy decision, authority scope, or
 gateway arguments.
+
+---
+
+## 12. Proposer registry and advisory council
+
+This section describes the current D1 implementation. Earlier integration
+notes and open proposals are retained as historical API-contract context.
+
+The registry and council are authenticated backend APIs. They are advisory:
+proposers cannot create, approve, or execute contracts, and a council result
+does not grant authority or alter policy. The protected target is fixed by
+design to namespace `demo`, deployment `demo-app`.
+
+| Method and path | Roles | Request | Response |
+| --- | --- | --- | --- |
+| `GET /api/v1/proposers/providers` | ADMIN, APPROVER, AUDITOR | None | Array of `{id, kind, model, key_configured}`. No URL or key field is returned. |
+| `GET /api/v1/proposers` | ADMIN, APPROVER, AUDITOR, AGENT | None | Array of proposer records with `agent_id`, `name`, `provider_id`, `enabled`, `created_by`, `created_at`, `provider_kind`, `model`. |
+| `POST /api/v1/proposers` | ADMIN | `{name, provider_id}` | One proposer record. `provider_id` must be in server configuration. |
+| `PATCH /api/v1/proposers/{agent_id}` | ADMIN | `{enabled}` | Updated proposer record; no delete operation exists. |
+| `POST /api/v1/agent/proposals` | ADMIN, AGENT | `{objective}` | `ProposalResponse` with `status`, `reason_code`, independent `members`, optional `consensus_proposal`, `review_hint`, and allowlisted `evidence_summary`. |
+
+An objective is a strict string of at most 500 characters. A request is rate
+limited to one per authenticated user every five seconds. At most six proposer
+records may be enabled. The council runs at most four providers concurrently;
+the default timeout is 20 seconds per provider and 30 seconds total. A status
+read denied by monitor authority returns `no_evidence` and skips provider
+calls. Only valid votes count: unanimous `(proposed_action, replicas)` pairs
+produce `consensus`, differing pairs produce `split`, and no valid votes
+produce `no_proposal`. Split votes, restart suggestions, and any low-confidence
+vote set `review_hint=true`.
+
+Each vote proposal has exactly these fields: `observation` (string, at most
+400 characters), `proposed_action` (`none`, `scale_deployment`, or
+`restart_deployment`), `replicas` (strict integer 1–3 for scale and `null`
+otherwise), `explanation` (string, at most 400 characters), and `confidence`
+(`low`, `medium`, or `high`). Extra fields, prose, coercions, out-of-range
+replicas, and tool-call-like output are invalid and reported only with a fixed
+reason code.
+
+Models receive only desired/ready/available/updated replica counts, a reduced
+image reference, and pod phases/restart counts. Logs, pod names, annotations,
+environment contents, arbitrary cluster data, provider URLs, and keys are
+excluded. The user objective and evidence are marked as untrusted data in each
+provider prompt. The rules member is a deterministic demo heuristic, not a
+production diagnosis.
+
+Every proposal request is audited with the authenticated user, objective,
+allowlisted evidence, validated per-member output or fixed failure code, and
+council status. Raw model responses, URLs, and credentials are not included.
+Existing audit redaction is applied to user-controlled text; arbitrary prose
+cannot be guaranteed free of secret-like values.
+
+Provider configuration is server-only in `AGENT_PROVIDERS_JSON`. Provider
+credentials are read from the environment variable named by `api_key_env` at
+call time and are sent only as HTTP authorization headers. Remote endpoints
+must use HTTPS; local Ollama may use loopback, `host.docker.internal`, or a
+single Compose service hostname. Redirects and retries are disabled, response
+bodies are bounded, and errors expose only fixed reason codes. The optional
+Compose `agent` profile runs Ollama on the internal network without publishing
+a port or mounting gateway credentials.

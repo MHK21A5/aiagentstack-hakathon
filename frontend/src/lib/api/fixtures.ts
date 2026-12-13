@@ -7,10 +7,14 @@ import type {
   ApproveRequest,
   ApproveResponse,
   AuditEntry,
+  AgentProposalResponse,
   ClusterDeploymentStatus,
   ContractCreatePayload,
   ContractInfo,
   ExecutionResponse,
+  ProposerCreatePayload,
+  ProposerProvider,
+  ProposerRecord,
 } from './types'
 
 export const FIXTURE_DATA_LABEL = 'FIXTURE DATA'
@@ -119,6 +123,77 @@ let auditState: AuditEntry[] = [
     reasonCode: 'UNRECOGNIZED_STATE',
   },
 ]
+
+const proposerProviders: ProposerProvider[] = [
+  { id: 'rules-sample', kind: 'rules', model: 'rules-v1', key_configured: false },
+  { id: 'ollama-sample', kind: 'ollama', model: 'sample-model', key_configured: false },
+]
+
+let proposersState: ProposerRecord[] = [
+  {
+    agent_id: '5b1cf803-48cb-41c7-88fd-0aa4a1758970',
+    name: 'Sample proposer',
+    provider_id: 'ollama-sample',
+    enabled: true,
+    created_by: 'sample-data',
+    created_at: new Date(now - 60_000).toISOString(),
+    provider_kind: 'ollama',
+    model: 'sample-model',
+  },
+]
+
+const sampleProposal: AgentProposalResponse = {
+  status: 'consensus',
+  reason_code: null,
+  members: [
+    {
+      agent_id: 'system:rules-baseline',
+      name: 'Rules baseline',
+      provider_id: 'rules-baseline',
+      model: 'rules-v1',
+      valid: true,
+      proposal: {
+        observation: 'Ready replicas are below desired.',
+        proposed_action: 'scale_deployment',
+        replicas: 2,
+        explanation: 'Sample advisory vote; review the evidence before creating a contract.',
+        confidence: 'low',
+      },
+      reason_code: null,
+    },
+    {
+      agent_id: '5b1cf803-48cb-41c7-88fd-0aa4a1758970',
+      name: 'Sample proposer',
+      provider_id: 'ollama-sample',
+      model: 'sample-model',
+      valid: true,
+      proposal: {
+        observation: 'Ready replicas are below desired.',
+        proposed_action: 'scale_deployment',
+        replicas: 2,
+        explanation: 'Sample advisory vote; no action was executed.',
+        confidence: 'medium',
+      },
+      reason_code: null,
+    },
+  ],
+  consensus_proposal: {
+    observation: 'Ready replicas are below desired.',
+    proposed_action: 'scale_deployment',
+    replicas: 2,
+    explanation: 'Sample consensus; human review is still required.',
+    confidence: 'low',
+  },
+  review_hint: true,
+  evidence_summary: {
+    desired: 2,
+    ready: 1,
+    available: 1,
+    updated: 1,
+    image: 'demo-app:sample',
+    pods: [{ phase: 'Running', restart_count: 0 }],
+  },
+}
 
 export const fixtureTransport = {
   async getContract(): Promise<ContractInfo> {
@@ -311,5 +386,41 @@ export const fixtureTransport = {
         },
       ],
     }
+  },
+
+  async getProposerProviders(): Promise<ProposerProvider[]> {
+    return structuredClone(proposerProviders)
+  },
+
+  async getProposers(): Promise<ProposerRecord[]> {
+    return structuredClone(proposersState)
+  },
+
+  async createProposer(payload: ProposerCreatePayload): Promise<ProposerRecord> {
+    const provider = proposerProviders.find((item) => item.id === payload.provider_id)
+    if (!provider) throw new Error('Configured provider not found in sample data.')
+    const record: ProposerRecord = {
+      agent_id: `sample-${Date.now()}`,
+      name: payload.name,
+      provider_id: provider.id,
+      enabled: true,
+      created_by: 'sample-admin',
+      created_at: new Date().toISOString(),
+      provider_kind: provider.kind,
+      model: provider.model,
+    }
+    proposersState = [...proposersState, record]
+    return structuredClone(record)
+  },
+
+  async setProposerEnabled(agentId: string, enabled: boolean): Promise<ProposerRecord> {
+    const proposer = proposersState.find((item) => item.agent_id === agentId)
+    if (!proposer) throw new Error('Sample proposer not found.')
+    proposer.enabled = enabled
+    return structuredClone(proposer)
+  },
+
+  async createAgentProposal(_objective: string): Promise<AgentProposalResponse> {
+    return structuredClone(sampleProposal)
   },
 }

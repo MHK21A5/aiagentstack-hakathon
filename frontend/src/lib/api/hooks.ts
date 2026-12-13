@@ -5,7 +5,11 @@ import {
   isEndpointUnavailableError,
   isGatewayUnreachableError,
 } from './client'
-import type { ApproveRequest, ContractCreatePayload } from './types'
+import type {
+  ApproveRequest,
+  ContractCreatePayload,
+  ProposerCreatePayload,
+} from './types'
 
 export const apiKeys = {
   contract: ['agentshield', 'contract'] as const,
@@ -13,6 +17,8 @@ export const apiKeys = {
   audit: ['agentshield', 'audit'] as const,
   clusterDeployment: ['agentshield', 'cluster', 'deployment'] as const,
   executions: ['agentshield', 'executions'] as const,
+  proposers: ['agentshield', 'proposers'] as const,
+  proposerProviders: ['agentshield', 'proposers', 'providers'] as const,
 }
 
 export function useContractQuery() {
@@ -139,5 +145,60 @@ export function useClusterDeploymentQuery() {
       !isGatewayUnreachableError(err) &&
       !isEndpointUnavailableError(err) &&
       failureCount < 2,
+  })
+}
+
+export function useProposerProvidersQuery(enabled = true) {
+  return useQuery({
+    queryKey: apiKeys.proposerProviders,
+    queryFn: () => apiClient.getProposerProviders(),
+    enabled,
+    staleTime: 30_000,
+    retry: (failureCount, err) =>
+      !isEndpointUnavailableError(err) && failureCount < 2,
+  })
+}
+
+export function useProposersQuery() {
+  return useQuery({
+    queryKey: apiKeys.proposers,
+    queryFn: () => apiClient.getProposers(),
+    refetchInterval: POLL_INTERVAL_MS,
+    staleTime: POLL_INTERVAL_MS,
+    retry: (failureCount, err) =>
+      !isEndpointUnavailableError(err) && failureCount < 2,
+  })
+}
+
+export function useCreateProposerMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: ProposerCreatePayload) => apiClient.createProposer(payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: apiKeys.proposers })
+      queryClient.invalidateQueries({ queryKey: apiKeys.audit })
+    },
+  })
+}
+
+export function useSetProposerEnabledMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ agentId, enabled }: { agentId: string; enabled: boolean }) =>
+      apiClient.setProposerEnabled(agentId, enabled),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: apiKeys.proposers })
+      queryClient.invalidateQueries({ queryKey: apiKeys.audit })
+    },
+  })
+}
+
+export function useAgentProposalMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (objective: string) => apiClient.createAgentProposal(objective),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: apiKeys.audit })
+    },
   })
 }

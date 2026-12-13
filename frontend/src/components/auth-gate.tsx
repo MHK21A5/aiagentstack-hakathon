@@ -15,6 +15,7 @@ import {
   login,
   TRANSPORT_MODE,
 } from '@/lib/api'
+import { AgentShieldLogo } from '@/components/brand-logo'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -65,20 +66,15 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (!hasToken) {
     return (
       <div
-        className='relative flex min-h-dvh flex-col justify-between overflow-hidden bg-[#F8FAFC] text-slate-900 dark:bg-[#070B14] dark:text-slate-100'
-        style={{
-          backgroundImage:
-            'linear-gradient(to right, rgba(148, 163, 184, 0.14) 1px, transparent 1px), linear-gradient(to bottom, rgba(148, 163, 184, 0.14) 1px, transparent 1px)',
-          backgroundSize: '36px 36px',
-        }}
+        className='sign-in-page app-background relative flex min-h-dvh flex-col justify-between overflow-hidden bg-background text-foreground'
       >
-        {/* Ambient radial emerald glow in dark mode */}
+        {/* Quiet blue/mint brand atmosphere behind the login surface. */}
         <div
-          className='pointer-events-none absolute inset-0 hidden bg-[radial-gradient(circle_at_78%_22%,rgba(16,185,129,0.16),transparent_48%)] dark:block'
+          className='pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_78%_22%,rgba(0,167,248,0.08),transparent_44%)]'
           aria-hidden='true'
         />
 
-        <header className='relative z-10 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white/85 px-6 py-2.5 backdrop-blur-md dark:border-slate-800/80 dark:bg-[#070B14]/85'>
+        <header className='app-topbar glass-subtle relative z-10 flex flex-wrap items-center justify-between gap-3 border-b px-6 py-2.5'>
           <div className='flex items-center gap-2.5'>
             <div className='flex size-7 items-center justify-center rounded-md border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-400'>
               <Shield className='size-4' aria-hidden='true' />
@@ -117,68 +113,14 @@ export function AuthGate({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className='relative z-10 flex flex-1 flex-col items-center justify-center px-6 py-4'>
-          <div className='w-full max-w-[460px] rounded-2xl border border-emerald-500/35 bg-white/95 p-6 shadow-[0_8px_30px_rgba(15,23,42,0.08)] backdrop-blur-xl sm:p-7 dark:border-emerald-400/45 dark:bg-[#0B111E]/95 dark:shadow-[0_0_55px_-12px_rgba(16,185,129,0.32)]'>
-            {/* Centered 3D Metallic Emerald/Cyan Shield Icon */}
-            <svg
-              width='56'
-              height='64'
-              viewBox='0 0 56 64'
-              fill='none'
-              xmlns='http://www.w3.org/2000/svg'
-              className='mx-auto mb-3 drop-shadow-[0_0_22px_rgba(16,185,129,0.45)]'
-              aria-hidden='true'
-            >
-              <defs>
-                <linearGradient
-                  id='agentshield-emblem-outer'
-                  x1='6'
-                  y1='4'
-                  x2='50'
-                  y2='60'
-                  gradientUnits='userSpaceOnUse'
-                >
-                  <stop offset='0%' stopColor='#34D399' />
-                  <stop offset='50%' stopColor='#10B981' />
-                  <stop offset='100%' stopColor='#06B6D4' />
-                </linearGradient>
-                <linearGradient
-                  id='agentshield-emblem-inner'
-                  x1='14'
-                  y1='12'
-                  x2='42'
-                  y2='52'
-                  gradientUnits='userSpaceOnUse'
-                >
-                  <stop offset='0%' stopColor='#6EE7B7' stopOpacity='0.9' />
-                  <stop offset='55%' stopColor='#10B981' stopOpacity='0.75' />
-                  <stop offset='100%' stopColor='#0891B2' stopOpacity='0.85' />
-                </linearGradient>
-              </defs>
-              <path
-                d='M28 3L51 11.5V29.5C51 44.2 41.2 56.1 28 61C14.8 56.1 5 44.2 5 29.5V11.5L28 3Z'
-                fill='url(#agentshield-emblem-outer)'
-                fillOpacity='0.22'
-                stroke='url(#agentshield-emblem-outer)'
-                strokeWidth='2.2'
-                strokeLinejoin='round'
-              />
-              <path
-                d='M28 9.5L45 16V29.2C45 40.6 37.6 49.9 28 54.1C18.4 49.9 11 40.6 11 29.2V16L28 9.5Z'
-                fill='url(#agentshield-emblem-inner)'
-                stroke='#A7F3D0'
-                strokeOpacity='0.55'
-                strokeWidth='1.4'
-                strokeLinejoin='round'
-              />
-              <path
-                d='M28 9.5V54.1C18.4 49.9 11 40.6 11 29.2V16L28 9.5Z'
-                fill='#FFFFFF'
-                fillOpacity='0.14'
-              />
-            </svg>
+        <main className='relative z-10 flex flex-1 flex-col items-center justify-center px-4 py-8 sm:px-6'>
+          <div className='glass-strong glass-edge w-full max-w-[480px] rounded-[1.5rem] p-5 sm:p-8'>
+            <AgentShieldLogo variant='horizontal' decorative className='shield-edge-sweep mx-auto mb-3' />
+            <p className='brand-tagline-tile mb-5 text-center font-heading text-sm font-semibold tracking-wide text-[var(--brand-tagline)]'>
+              AI proposes. AgentShield protects.
+            </p>
 
-            <div className='mb-4 space-y-1 text-center'>
+            <div className='mb-5 space-y-1 text-center'>
               <h1 className='text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50'>
                 Sign in to AgentShield
               </h1>
@@ -272,7 +214,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
                       'Contact security administrator to rotate operator credentials'
                     )
                   }
-                  className='text-cyan-600 hover:underline dark:text-cyan-400'
+                  className='text-cyan-700 hover:underline dark:text-cyan-300'
                 >
                   Forgot password?
                 </button>
@@ -318,7 +260,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
           </div>
         </main>
 
-        <footer className='relative z-10 border-t border-slate-200 px-6 py-2.5 text-center text-[11px] text-slate-600 dark:border-slate-800/80 dark:text-slate-500'>
+        <footer className='relative z-10 border-t border-border/80 px-6 py-2.5 text-center text-[11px] text-muted-foreground'>
           AgentShield Security Gateway v1.2 • Strictly Human-in-Command • © 2026
           AgentShield Inc. • All sessions cryptographically audited
         </footer>

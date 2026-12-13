@@ -7,7 +7,7 @@ export function Toaster({ ...props }: ToasterProps) {
   return (
     <Sonner
       theme={theme as ToasterProps['theme']}
-      className='toaster group [&_div[data-content]]:w-full'
+      className='toaster group [&_div[data-content]]:w-full [&_[data-sonner-toast]]:glass-strong [&_[data-sonner-toast]]:rounded-xl [&_[data-sonner-toast]]:border-border/80 [&_[data-sonner-toast]]:shadow-[var(--glass-shadow-deep)]'
       style={
         {
           '--normal-bg': 'var(--popover)',

@@ -243,7 +243,7 @@ export function ApprovalsPage() {
       <AgentShieldHeader title='Approvals' />
       <Main>
         {approvalRecorded && <ApprovalNextStepNotice />}
-        <div className='mb-6 flex flex-wrap items-center justify-between gap-4'>
+        <div className='page-heading mb-6 flex flex-wrap items-center justify-between gap-4'>
           <div>
             <h1 className='text-2xl font-bold tracking-tight'>
               Pending Approvals
@@ -550,7 +550,7 @@ export function ApprovalsPage() {
                       onClick={() => handleApprove(action)}
                       className={
                         canApprove
-                          ? 'gap-1.5 bg-emerald-600 font-semibold text-white shadow-sm hover:bg-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400'
+                          ? 'gap-1.5 font-semibold shadow-sm'
                           : 'gap-1.5'
                       }
                     >

@@ -21,6 +21,7 @@ import {
 } from '@/lib/api'
 import { AgentShieldHeader } from '@/components/agentshield-header'
 import { Main } from '@/components/layout/main'
+import { ReplicaPips, RolloutProgress } from '@/components/guard-rail'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -252,7 +253,7 @@ export function ClusterPage() {
       <AgentShieldHeader title='Cluster & Pods' />
       <Main>
         {/* Page Header */}
-        <div className='mb-6 flex flex-wrap items-center justify-between gap-4'>
+        <div className='page-heading mb-6 flex flex-wrap items-center justify-between gap-4'>
           <div>
             <h1 className='text-2xl font-bold tracking-tight'>
               Cluster &amp; Pods Monitor
@@ -376,7 +377,10 @@ export function ClusterPage() {
 
           <Card>
             <CardHeader className='pb-2'>
-              <CardDescription>Cluster CPU / Memory</CardDescription>
+              <CardDescription className='flex items-center justify-between gap-2'>
+                <span>Cluster CPU / Memory</span>
+                <span className='sample-data-label'>Sample data</span>
+              </CardDescription>
               <div className='flex items-center justify-between gap-2'>
                 <CardTitle className='font-mono text-2xl tabular-nums'>
                   {isLoading ? (
@@ -424,6 +428,25 @@ export function ClusterPage() {
             </CardContent>
           </Card>
         </div>
+
+        <Card className='mb-6'>
+          <CardHeader>
+            <CardTitle className='text-base'>Replica observations</CardTitle>
+            <CardDescription>Counts reported by the existing gateway read response.</CardDescription>
+          </CardHeader>
+          <CardContent className='space-y-3'>
+            <ReplicaPips
+              desired={cluster?.desired_replicas}
+              ready={cluster?.ready_replicas}
+              available={cluster?.available_replicas}
+            />
+            <RolloutProgress
+              desired={cluster?.desired_replicas}
+              ready={cluster?.ready_replicas}
+              updated={cluster?.updated_replicas}
+            />
+          </CardContent>
+        </Card>
 
         {/* Middle 2-Column Row */}
         <div className='mb-6 grid grid-cols-1 gap-6 lg:grid-cols-3'>
@@ -650,6 +673,7 @@ export function ClusterPage() {
                   <Terminal className='size-3' aria-hidden='true' />
                   FIXTURE PREVIEW
                 </Badge>
+                <span className='sample-data-label'>Sample data</span>
               </div>
             </div>
           </CardHeader>

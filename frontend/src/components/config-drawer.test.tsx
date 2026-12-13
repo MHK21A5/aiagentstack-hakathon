@@ -11,12 +11,14 @@ import { ConfigDrawer } from './config-drawer'
 
 async function renderConfigDrawer({
   sidebarDefaultOpen = true,
+  defaultTheme = 'dark',
 }: {
   sidebarDefaultOpen?: boolean
+  defaultTheme?: 'dark' | 'light' | 'system'
 } = {}) {
   return await render(
     <DirectionProvider>
-      <ThemeProvider>
+      <ThemeProvider defaultTheme={defaultTheme}>
         <LayoutProvider>
           <SidebarProvider defaultOpen={sidebarDefaultOpen}>
             <ConfigDrawer />
@@ -84,6 +86,7 @@ describe('ConfigDrawer (integration)', () => {
     })
 
     it('applies dark theme to <html> and cookie', async () => {
+      setCookie('vite-ui-theme', 'light')
       const screen = await renderConfigDrawer()
       await openDrawer(screen)
       await userEvent.click(screen.getByRole('radio', { name: /select dark/i }))
@@ -171,7 +174,7 @@ describe('ConfigDrawer (integration)', () => {
 
   describe('section reset buttons', () => {
     it('resets theme via section control after choosing dark', async () => {
-      const screen = await renderConfigDrawer()
+      const screen = await renderConfigDrawer({ defaultTheme: 'system' })
       await openDrawer(screen)
 
       await userEvent.click(screen.getByRole('radio', { name: /select dark/i }))
@@ -279,6 +282,7 @@ describe('ConfigDrawer (integration)', () => {
   })
 
   it('reset restores defaults across sidebar/theme/layout/direction', async () => {
+    setCookie('vite-ui-theme', 'light')
     const screen = await renderConfigDrawer({ sidebarDefaultOpen: true })
 
     await openDrawer(screen)

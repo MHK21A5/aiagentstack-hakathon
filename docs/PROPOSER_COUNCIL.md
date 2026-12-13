@@ -19,13 +19,13 @@ Provider configuration is read at backend startup from `AGENT_PROVIDERS_JSON`. I
     "id": "freemodel",
     "kind": "openai_compat",
     "base_url": "https://freemodel.in/v1",
-    "model": "<select-the-exact-id-from-GET-v1-models>",
+    "model": "deepseek-v4.1-flash-1017",
     "api_key_env": "FREEMODEL_API_KEY"
   }
 ]
 ```
 
-The model ID above is intentionally a placeholder, not a claimed FreeModel model. Select the exact ID available to the operator from `GET /v1/models`; the API key value belongs only in the backend process environment under the configured variable name. `key_configured` reports presence only.
+The selected model ID is listed as operational with JSON mode in the current FreeModel catalog; account-specific access still requires a successful request with the operator's replacement key. The API key value belongs only in the backend process environment under the configured variable name. `key_configured` reports presence only. The three hosted provider selections and their verification notes are recorded in [HOSTED_PROVIDERS.md](./HOSTED_PROVIDERS.md).
 
 `AGENT_TIMEOUT_SECONDS` defaults to `20`. A provider response is capped at 64 KiB. Redirects and automatic retries are disabled. The council includes its deterministic rules baseline by default; `AGENT_COUNCIL_INCLUDE_RULES=false` disables only that baseline. Invalid provider configuration fails startup with a value-free error.
 

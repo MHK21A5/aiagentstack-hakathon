@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from pathlib import Path
 
 import httpx
 import pytest
@@ -12,6 +13,7 @@ from app.services.proposers.config import (
     load_provider_configs,
 )
 from app.services.proposers.providers import (
+    create_proposer,
     InvalidModelOutput,
     OllamaProposer,
     OpenAICompatProposer,
@@ -313,3 +315,108 @@ def test_invalid_provider_configuration_is_rejected_at_startup_without_echo(
         client.__enter__()
     assert "FAKE-CONFIG-MARKER" not in str(exc_info.value)
     assert "remote.invalid" not in str(exc_info.value)
+
+
+@pytest.mark.parametrize(
+    ("provider_id", "kind", "base_url", "model", "key_env", "expected_url"),
+    [
+        (
+            "freemodel-main",
+            "openai_compat",
+            "https://freemodel.in/v1",
+            "deepseek-v4.1-flash-1017",
+            "FREEMODEL_API_KEY",
+            "https://freemodel.in/v1/chat/completions",
+        ),
+        (
+            "groq-main",
+            "openai_compat",
+            "https://api.groq.com/openai/v1",
+            "openai/gpt-oss-20b",
+            "GROQ_API_KEY",
+            "https://api.groq.com/openai/v1/chat/completions",
+        ),
+        (
+            "gemini-main",
+            "openai_compat",
+            "https://generativelanguage.googleapis.com/v1beta/openai/",
+            "gemini-4-hydrogen",
+            "GEMINI_API_KEY",
+            "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        ),
+    ],
+)
+def test_hosted_provider_configs_keep_strict_schema_and_auth_in_transport_only(
+    monkeypatch: pytest.MonkeyPatch,
+    provider_id: str,
+    kind: str,
+    base_url: str,
+    model: str,
+    key_env: str,
+    expected_url: str,
+) -> None:
+    captured: dict = {}
+    fake_key = f"TEST-ONLY-KEY-{provider_id}"
+    monkeypatch.setenv(key_env, fake_key)
+    config = load_provider_configs(
+        json.dumps(
+            [{
+                "id": provider_id,
+                "kind": kind,
+                "base_url": base_url,
+                "model": model,
+                "api_key_env": key_env,
+            }]
+        )
+    )[0]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["url"] = str(request.url)
+        captured["authorization"] = request.headers.get("authorization")
+        captured["body"] = json.loads(request.content)
+        return httpx.Response(200, json=_openai_response())
+
+    provider = create_proposer(config, transport=httpx.MockTransport(handler))
+    raw = _run(provider.propose("inspect demo workload", _evidence()))
+    assert raw == _proposal()
+    assert captured["url"] == expected_url
+    assert captured["authorization"] == f"Bearer {fake_key}"
+    request_body = captured["body"]
+    assert request_body["model"] == model
+    assert request_body["response_format"]["type"] == "json_schema"
+    schema = request_body["response_format"]["json_schema"]["schema"]
+    assert request_body["response_format"]["json_schema"]["strict"] is True
+    assert schema["properties"]["observation"]["maxLength"] == 400
+    assert schema["properties"]["explanation"]["maxLength"] == 400
+    assert all(fake_key not in message["content"] for message in request_body["messages"])
+    assert "tools" not in request_body
+
+
+def test_env_example_declares_only_the_three_hosted_models_and_secret_names(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in ("FREEMODEL_API_KEY", "GROQ_API_KEY", "GEMINI_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    env_example = Path(__file__).resolve().parent.parent / "infra" / ".env.example"
+    raw_value = next(
+        line.split("=", 1)[1].strip()
+        for line in env_example.read_text(encoding="utf-8").splitlines()
+        if line.startswith("AGENT_PROVIDERS_JSON=")
+    )
+    if raw_value.startswith("'") and raw_value.endswith("'"):
+        raw_value = raw_value[1:-1]
+    providers = load_provider_configs(raw_value)
+
+    assert [provider.id for provider in providers] == [
+        "freemodel-main", "groq-main", "gemini-main",
+    ]
+    assert [provider.kind for provider in providers] == [
+        "openai_compat", "openai_compat", "openai_compat",
+    ]
+    assert [provider.api_key_env for provider in providers] == [
+        "FREEMODEL_API_KEY", "GROQ_API_KEY", "GEMINI_API_KEY",
+    ]
+    assert [provider.model for provider in providers] == [
+        "deepseek-v4.1-flash-1017", "openai/gpt-oss-20b", "gemini-4-hydrogen",
+    ]
+    assert all(not provider.key_configured for provider in providers)

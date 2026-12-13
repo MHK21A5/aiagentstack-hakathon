@@ -29,6 +29,7 @@ export function Header({ className, fixed, children, ...props }: HeaderProps) {
         'z-50 h-16',
         fixed && 'header-fixed peer/header sticky top-0 w-[inherit]',
         offset > 10 && fixed ? 'shadow' : 'shadow-none',
+        fixed && 'app-topbar glass-subtle',
         className
       )}
       {...props}

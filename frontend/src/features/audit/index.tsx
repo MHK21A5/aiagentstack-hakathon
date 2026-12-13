@@ -117,7 +117,7 @@ export function AuditPage() {
     <>
       <AgentShieldHeader title='Audit Trail' />
       <Main>
-        <div className='mb-6 flex flex-wrap items-center justify-between gap-4'>
+        <div className='page-heading mb-6 flex flex-wrap items-center justify-between gap-4'>
           <div>
             <h1 className='text-2xl font-bold tracking-tight'>Audit Log</h1>
             <p className='text-sm text-muted-foreground'>
