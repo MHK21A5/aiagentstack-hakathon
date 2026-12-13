@@ -66,7 +66,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (!hasToken) {
     return (
       <div
-        className='sign-in-page app-background relative flex min-h-dvh flex-col justify-between overflow-hidden bg-background text-foreground'
+        className='sign-in-page app-background relative flex min-h-screen flex-col overflow-hidden bg-background text-foreground'
       >
         {/* Quiet blue/mint brand atmosphere behind the login surface. */}
         <div
@@ -113,8 +113,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className='relative z-10 flex flex-1 flex-col items-center justify-center px-4 py-8 sm:px-6'>
-          <div className='glass-strong glass-edge w-full max-w-[480px] rounded-[1.5rem] p-5 sm:p-8'>
+        <main className='relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center px-4 py-8 sm:px-6'>
+          <div className='mx-auto flex w-full max-w-md flex-col items-center'>
+          <div className='glass-strong glass-edge w-full rounded-[1.5rem] p-5 sm:p-8'>
             <AgentShieldLogo variant='horizontal' decorative className='shield-edge-sweep mx-auto mb-3' />
             <p className='brand-tagline-tile mb-5 text-center font-heading text-sm font-semibold tracking-wide text-[var(--brand-tagline)]'>
               AI proposes. AgentShield protects.
@@ -257,6 +258,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
             <span>
               Gateway RBAC Isolated • Zero Browser Cluster Credentials
             </span>
+          </div>
           </div>
         </main>
 
