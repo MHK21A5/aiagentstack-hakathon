@@ -12,6 +12,8 @@ even when a provider advertises structured output.
 | `freemodel-main` | `openai_compat` | `https://freemodel.in/v1` | `deepseek-v4.1-flash-1017` | `FREEMODEL_API_KEY` |
 | `groq-main` | `openai_compat` | `https://api.groq.com/openai/v1` | `openai/gpt-oss-20b` | `GROQ_API_KEY` |
 | `gemini-main` | `openai_compat` | `https://generativelanguage.googleapis.com/v1beta/openai/` | `gemini-4-hydrogen` | `GEMINI_API_KEY` |
+| `deepseek-main` | `openai_compat` | `https://api.deepseek.com` | `deepseek-chat` (override `DEEPSEEK_MODEL`) | `DEEPSEEK_API_KEY` |
+| `kimi-main` | `openai_compat` | `https://api.moonshot.ai/v1` | `kimi-k2-0905-preview` (override `KIMI_MODEL`) | `KIMI_API_KEY` |
 
 The adapter appends `/chat/completions`, puts the API key only in an HTTP
 Bearer header, sends the proposal JSON Schema with `strict: true`, and never
@@ -49,6 +51,21 @@ not a substitute for local validation.
   [structured outputs](https://ai.google.dev/gemini-api/docs/structured-output),
   [models](https://ai.google.dev/gemini-api/docs/models).
 
+- **DeepSeek:** official docs use OpenAI-compatible `https://api.deepseek.com`
+  and `DEEPSEEK_API_KEY`. Current documented chat models are `deepseek-flash`
+  and `deepseek-v4-pro`. The env default `deepseek-chat` was scheduled for
+  discontinuation on 2026-07-24; override `DEEPSEEK_MODEL` if the account no
+  longer accepts that name.
+  [First API call](https://api-docs.deepseek.com/quick_start/your_first_api_call/),
+  [change log](https://api-docs.deepseek.com/updates/).
+- **Kimi (Moonshot):** official OpenAI-compatible base is
+  `https://api.moonshot.ai/v1`. Platform docs currently use `MOONSHOT_API_KEY`
+  and models such as `kimi-k3.1-pro` / `kimi-k3`. `kimi-k2-0905-preview` was
+  listed as retired in May 2026; override `KIMI_MODEL` if that ID is rejected.
+  This integration still reads `KIMI_API_KEY` as requested.
+  [API overview](https://platform.kimi.ai/docs/api/overview),
+  [changelog](https://platform.kimi.ai/docs/platform-changelog).
+
 Live compatibility, account access, and each account’s available model set
 remain unverified until the operator supplies replacement credentials and the
 small synthetic-evidence smoke tests succeed. No real provider request has
@@ -63,6 +80,8 @@ Enter replacement values only in the Git-ignored file
 FREEMODEL_API_KEY=
 GROQ_API_KEY=
 GEMINI_API_KEY=
+DEEPSEEK_API_KEY=
+KIMI_API_KEY=
 ```
 
 The file is ignored and is not tracked. Compose explicitly forwards these

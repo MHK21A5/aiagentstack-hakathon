@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 import os
 import re
 from dataclasses import dataclass
 from urllib.parse import urlsplit
+
+logger = logging.getLogger(__name__)
 
 
 class ProviderConfigurationError(ValueError):
@@ -39,6 +42,10 @@ _ENV_PATTERN = re.compile(r"^[A-Z_][A-Z0-9_]{0,127}$")
 _COMPOSE_HOST_PATTERN = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
 _ALLOWED_KINDS = frozenset({"rules", "ollama", "openai_compat"})
 _ALLOWED_FIELDS = frozenset({"id", "kind", "base_url", "model", "api_key_env"})
+_DEEPSEEK_DEFAULT_BASE_URL = "https://api.deepseek.com"
+_DEEPSEEK_DEFAULT_MODEL = "deepseek-chat"
+_KIMI_DEFAULT_BASE_URL = "https://api.moonshot.ai/v1"
+_KIMI_DEFAULT_MODEL = "kimi-k2-0905-preview"
 _OLLAMA_LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "host.docker.internal"})
 
 
@@ -75,10 +82,70 @@ def _validate_base_url(kind: str, raw_url: object) -> str:
     return raw_url.rstrip("/")
 
 
+def _optional_openai_compat_from_env(
+    *,
+    provider_id: str,
+    key_env: str,
+    base_env: str,
+    model_env: str,
+    default_base_url: str,
+    default_model: str,
+) -> ProviderConfig | None:
+    """Register an OpenAI-compatible provider from env vars; skip if the key is unset."""
+    if not os.environ.get(key_env, "").strip():
+        logger.info(
+            "Skipping advisory provider %s: %s is not set",
+            provider_id,
+            key_env,
+        )
+        return None
+    base_url = os.environ.get(base_env, "").strip() or default_base_url
+    model = os.environ.get(model_env, "").strip() or default_model
+    return ProviderConfig(
+        provider_id,
+        "openai_compat",
+        _validate_base_url("openai_compat", base_url),
+        model,
+        key_env,
+    )
+
+
+def _builtin_env_providers(existing_ids: set[str]) -> tuple[ProviderConfig, ...]:
+    extras: list[ProviderConfig] = []
+    candidates = (
+        _optional_openai_compat_from_env(
+            provider_id="deepseek-main",
+            key_env="DEEPSEEK_API_KEY",
+            base_env="DEEPSEEK_BASE_URL",
+            model_env="DEEPSEEK_MODEL",
+            default_base_url=_DEEPSEEK_DEFAULT_BASE_URL,
+            default_model=_DEEPSEEK_DEFAULT_MODEL,
+        ),
+        _optional_openai_compat_from_env(
+            provider_id="kimi-main",
+            key_env="KIMI_API_KEY",
+            base_env="KIMI_BASE_URL",
+            model_env="KIMI_MODEL",
+            default_base_url=_KIMI_DEFAULT_BASE_URL,
+            default_model=_KIMI_DEFAULT_MODEL,
+        ),
+    )
+    for provider in candidates:
+        if provider is None:
+            continue
+        if provider.id in existing_ids:
+            raise ProviderConfigurationError("Invalid AGENT_PROVIDERS_JSON configuration")
+        extras.append(provider)
+        existing_ids.add(provider.id)
+    return tuple(extras)
+
+
 def load_provider_configs(raw: str | None = None) -> tuple[ProviderConfig, ...]:
     """Parse and validate configured providers without exposing malformed values."""
     source = os.environ.get("AGENT_PROVIDERS_JSON", "") if raw is None else raw
     if not source.strip():
+        if raw is None:
+            return _builtin_env_providers(set())
         return ()
     try:
         document = json.loads(source)
@@ -126,6 +193,8 @@ def load_provider_configs(raw: str | None = None) -> tuple[ProviderConfig, ...]:
         providers.append(
             ProviderConfig(provider_id, kind, base_url, model.strip(), key_env or None)
         )
+    if raw is None:
+        providers.extend(_builtin_env_providers(seen_ids))
     return tuple(providers)
 
 

@@ -395,7 +395,13 @@ def test_hosted_provider_configs_keep_strict_schema_and_auth_in_transport_only(
 def test_env_example_declares_only_the_three_hosted_models_and_secret_names(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    for name in ("FREEMODEL_API_KEY", "GROQ_API_KEY", "GEMINI_API_KEY"):
+    for name in (
+        "FREEMODEL_API_KEY",
+        "GROQ_API_KEY",
+        "GEMINI_API_KEY",
+        "DEEPSEEK_API_KEY",
+        "KIMI_API_KEY",
+    ):
         monkeypatch.delenv(name, raising=False)
     env_example = Path(__file__).resolve().parent.parent / "infra" / ".env.example"
     raw_value = next(
@@ -420,3 +426,80 @@ def test_env_example_declares_only_the_three_hosted_models_and_secret_names(
         "deepseek-v4.1-flash-1017", "openai/gpt-oss-20b", "gemini-4-hydrogen",
     ]
     assert all(not provider.key_configured for provider in providers)
+
+
+def test_deepseek_openai_compat_is_mocked_without_network(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    token = "TEST-ONLY-FAKE-KEY"
+    monkeypatch.setenv("DEEPSEEK_API_KEY", token)
+    captured: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["url"] = str(request.url)
+        captured["authorization"] = request.headers.get("authorization")
+        captured["body"] = json.loads(request.content)
+        return httpx.Response(200, json=_openai_response())
+
+    provider = OpenAICompatProposer(
+        ProviderConfig(
+            id="deepseek-main",
+            kind="openai_compat",
+            base_url="https://api.deepseek.com",
+            model="deepseek-chat",
+            api_key_env="DEEPSEEK_API_KEY",
+        ),
+        transport=httpx.MockTransport(handler),
+    )
+    result = _run(provider.propose("inspect", _evidence()))
+    assert result == _proposal()
+    assert captured["url"] == "https://api.deepseek.com/chat/completions"
+    assert captured["authorization"] == f"Bearer {token}"
+    assert token not in json.dumps(captured["body"]["messages"])
+    assert "tools" not in captured["body"]
+
+
+def test_kimi_openai_compat_is_mocked_without_network(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    token = "TEST-ONLY-FAKE-KEY"
+    monkeypatch.setenv("KIMI_API_KEY", token)
+    captured: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["url"] = str(request.url)
+        captured["authorization"] = request.headers.get("authorization")
+        captured["body"] = json.loads(request.content)
+        return httpx.Response(200, json=_openai_response())
+
+    provider = OpenAICompatProposer(
+        ProviderConfig(
+            id="kimi-main",
+            kind="openai_compat",
+            base_url="https://api.moonshot.ai/v1",
+            model="kimi-k2-0905-preview",
+            api_key_env="KIMI_API_KEY",
+        ),
+        transport=httpx.MockTransport(handler),
+    )
+    result = _run(provider.propose("inspect", _evidence()))
+    assert result == _proposal()
+    assert captured["url"] == "https://api.moonshot.ai/v1/chat/completions"
+    assert captured["authorization"] == f"Bearer {token}"
+    assert token not in json.dumps(captured["body"]["messages"])
+    assert "tools" not in captured["body"]
+
+
+def test_builtin_providers_are_skipped_when_keys_are_missing(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.delenv("AGENT_PROVIDERS_JSON", raising=False)
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    monkeypatch.delenv("KIMI_API_KEY", raising=False)
+    with caplog.at_level("INFO", logger="app.services.proposers.config"):
+        providers = load_provider_configs()
+    assert providers == ()
+    messages = " ".join(record.getMessage() for record in caplog.records)
+    assert "Skipping advisory provider deepseek-main: DEEPSEEK_API_KEY is not set" in messages
+    assert "Skipping advisory provider kimi-main: KIMI_API_KEY is not set" in messages
+    assert "sk-" not in messages
