@@ -100,7 +100,7 @@ export function PolicyPage() {
     <>
       <AgentShieldHeader title='MCP Gateway Policy' />
       <Main>
-        <div className='mb-6 flex flex-wrap items-center justify-between gap-4'>
+        <div className='page-heading mb-6 flex flex-wrap items-center justify-between gap-4'>
           <div>
             <h1 className='text-2xl font-bold tracking-tight'>
               MCP Gateway Policy

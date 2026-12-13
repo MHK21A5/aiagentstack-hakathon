@@ -163,6 +163,7 @@ export interface ClusterDeploymentStatus {
   desired_replicas?: number | null
   ready_replicas?: number | null
   available_replicas?: number | null
+  updated_replicas?: number | null
   image?: string | null
   rollout_complete?: boolean | null
   pods: PodSummary[]
@@ -180,6 +181,9 @@ export interface ContractInfo {
   }
   durationMinutes: number
   status: ContractStatus
+  policyDecision?: PolicyDecision
+  requiresApproval?: boolean
+  createdAt?: string
   runState: RunState
   expiresAt: string
   confirmed: boolean
@@ -207,6 +211,14 @@ export interface AuditEntry {
   state: ActionState
   actionId: string
   reasonCode?: string
+  errorCode?: string | null
+  eventType?: string
+  requestedBy?: string
+  contractId?: string | null
+  contractVersion?: number | null
+  approvalStatus?: string | null
+  executionStatus?: string | null
+  reason?: string
 }
 
 export interface ApproveRequest {
@@ -223,4 +235,68 @@ export interface ApproveResponse {
 export interface StartRunRequest {
   contract_id: string
   objective?: string
+}
+
+export type ProposerProviderKind = 'rules' | 'ollama' | 'openai_compat'
+export type ProposalAction = 'none' | 'scale_deployment' | 'restart_deployment'
+export type ProposalConfidence = 'low' | 'medium' | 'high'
+export type CouncilStatus = 'consensus' | 'split' | 'no_proposal' | 'no_evidence'
+
+export interface ProposerProvider {
+  id: string
+  kind: ProposerProviderKind
+  model: string
+  key_configured: boolean
+}
+
+export interface ProposerRecord {
+  agent_id: string
+  name: string
+  provider_id: string
+  enabled: boolean
+  created_by: string
+  created_at: string
+  provider_kind: ProposerProviderKind | null
+  model: string | null
+}
+
+export interface ProposerCreatePayload {
+  name: string
+  provider_id: string
+}
+
+export interface ProposalDecision {
+  observation: string
+  proposed_action: ProposalAction
+  replicas: number | null
+  explanation: string
+  confidence: ProposalConfidence
+}
+
+export interface CouncilMember {
+  agent_id: string
+  name: string
+  provider_id: string
+  model: string
+  valid: boolean
+  proposal: ProposalDecision | null
+  reason_code: string | null
+}
+
+export interface ProposalEvidenceSummary {
+  desired: number | null
+  ready: number | null
+  available: number | null
+  updated: number | null
+  image: string | null
+  pods: Array<{ phase: string; restart_count: number }>
+}
+
+export interface AgentProposalResponse {
+  status: CouncilStatus
+  reason_code: string | null
+  members: CouncilMember[]
+  consensus_proposal: ProposalDecision | null
+  review_hint: boolean
+  evidence_summary: ProposalEvidenceSummary | null
 }

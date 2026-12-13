@@ -14,6 +14,10 @@ import type {
   Decision,
   ExecutionResponse,
   ErrorResponse,
+  AgentProposalResponse,
+  ProposerCreatePayload,
+  ProposerProvider,
+  ProposerRecord,
   TransportMode,
 } from './types'
 
@@ -185,6 +189,9 @@ function mapContractResponseToInfo(c: ContractResponse): ContractInfo {
       Math.round(c.constraints.expires_in_seconds / 60)
     ),
     status: c.status,
+    policyDecision: c.policy_decision,
+    requiresApproval: c.constraints.requires_approval,
+    createdAt: c.created_at,
     runState: 'NOT_STARTED',
     expiresAt: c.expires_at,
     confirmed: c.status === 'ACTIVE',
@@ -223,7 +230,24 @@ export function selectWorkingContract(contracts: ContractResponse[]): {
   }
 }
 
-const realTransport = {
+export function selectContractForConfirmation(
+  contracts: ContractResponse[],
+  contractId?: string
+): ContractResponse | null {
+  if (contractId) {
+    return (
+      contracts.find((contract) => contract.contract_id === contractId) ?? null
+    )
+  }
+  return (
+    contracts.find((contract) => contract.status === 'PENDING_APPROVAL') ??
+    contracts.find((contract) => contract.status === 'ACTIVE') ??
+    contracts[0] ??
+    null
+  )
+}
+
+export const realTransport = {
   async getContract(): Promise<ContractInfo | null> {
     const { data } = await requestJson<ContractResponse[]>('/v1/contracts')
     const { selected, otherCount } = selectWorkingContract(data)
@@ -244,15 +268,18 @@ const realTransport = {
     return mapContractResponseToInfo(data)
   },
 
-  async confirmContract(): Promise<ContractInfo> {
+  async confirmContract(contractId?: string): Promise<ContractInfo> {
     const { data } = await requestJson<ContractResponse[]>('/v1/contracts')
-    const pending = data.find((c) => c.status === 'PENDING_APPROVAL')
+    const selected = selectContractForConfirmation(data, contractId)
+    const pending = selected?.status === 'PENDING_APPROVAL' ? selected : null
     if (!pending) {
-      const active = data.find((c) => c.status === 'ACTIVE') ?? data[0]
-      if (!active) {
+      if (selected?.status === 'ACTIVE') {
+        return mapContractResponseToInfo(selected)
+      }
+      if (!selected) {
         throw new Error('No contract available to confirm')
       }
-      return mapContractResponseToInfo(active)
+      throw new Error('Selected contract is not awaiting approval')
     }
 
     await requestJson<ApprovalResponse>('/v1/approvals', {
@@ -367,12 +394,16 @@ const realTransport = {
         event_id: string
         timestamp: string
         event_type: string
+        agent_id: string
+        requested_by: string
         action_name: string | null
+        contract_version: number | null
         decision: Decision | null
         approval_status: string | null
         execution_status: string | null
         contract_status: string | null
         contract_id: string | null
+        reason: string
         metadata: Record<string, unknown> | null
       }>
     }>('/v1/audit-logs')
@@ -395,6 +426,19 @@ const realTransport = {
         decision: item.decision,
         state,
         actionId: item.contract_id ?? item.event_id,
+        eventType: item.event_type,
+        requestedBy: item.requested_by,
+        contractId: item.contract_id,
+        contractVersion: item.contract_version,
+        approvalStatus: item.approval_status,
+        executionStatus: item.execution_status,
+        reason: item.reason,
+        errorCode:
+          typeof item.metadata?.reason_code === 'string'
+            ? item.metadata.reason_code
+            : typeof item.metadata?.error_code === 'string'
+              ? item.metadata.error_code
+              : null,
         reasonCode:
           typeof item.metadata?.error_code === 'string'
             ? item.metadata.error_code
@@ -407,6 +451,43 @@ const realTransport = {
     const { data } = await requestJson<ClusterDeploymentStatus>(
       '/v1/cluster/deployment'
     )
+    return data
+  },
+
+  async getProposerProviders(): Promise<ProposerProvider[]> {
+    const { data } = await requestJson<ProposerProvider[]>('/v1/proposers/providers')
+    return data
+  },
+
+  async getProposers(): Promise<ProposerRecord[]> {
+    const { data } = await requestJson<ProposerRecord[]>('/v1/proposers')
+    return data
+  },
+
+  async createProposer(payload: ProposerCreatePayload): Promise<ProposerRecord> {
+    const { data } = await requestJson<ProposerRecord>('/v1/proposers', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+    return data
+  },
+
+  async setProposerEnabled(
+    agentId: string,
+    enabled: boolean
+  ): Promise<ProposerRecord> {
+    const { data } = await requestJson<ProposerRecord>(
+      `/v1/proposers/${encodeURIComponent(agentId)}`,
+      { method: 'PATCH', body: JSON.stringify({ enabled }) }
+    )
+    return data
+  },
+
+  async createAgentProposal(objective: string): Promise<AgentProposalResponse> {
+    const { data } = await requestJson<AgentProposalResponse>('/v1/agent/proposals', {
+      method: 'POST',
+      body: JSON.stringify({ objective }),
+    })
     return data
   },
 }

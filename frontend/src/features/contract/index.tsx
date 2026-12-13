@@ -20,9 +20,11 @@ import {
   useContractQuery,
   useCreateContractMutation,
   useRevokeContractMutation,
+  type ContractCreatePayload,
 } from '@/lib/api'
 import { AgentShieldHeader } from '@/components/agentshield-header'
 import { Main } from '@/components/layout/main'
+import { DecisionStamp, GuardRailStrip } from '@/components/guard-rail'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import {
   AlertDialog,
@@ -49,6 +51,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
+import { consumeProposalContractPrefill } from './prefill'
 
 const TOOL_DESCRIPTIONS: Record<
   string,
@@ -72,6 +75,61 @@ const TOOL_DESCRIPTIONS: Record<
   },
 }
 
+export function clampContractDurationSeconds(value: string | number): number {
+  const parsed = Number.parseInt(String(value), 10)
+  const normalized = Number.isNaN(parsed) ? 1800 : parsed
+  return Math.min(1800, Math.max(1, normalized))
+}
+
+export function formatPreviewTarget(
+  namespace: string,
+  deployment: string
+): string {
+  const name = deployment.trim().replace(/^deployment\//, '')
+  return `${namespace.trim()}/${name}`
+}
+
+export function buildContractPayload(input: {
+  action: string
+  namespace: string
+  deployment: string
+  replicas: number
+  durationSeconds: number
+  objective: string
+}): ContractCreatePayload {
+  const target = input.deployment.startsWith('deployment/')
+    ? input.deployment
+    : `deployment/${input.deployment}`
+  const parameters: Record<string, unknown> =
+    input.action === 'scale_deployment'
+      ? {
+          replicas: Math.min(3, Math.max(1, input.replicas)),
+          reason: input.objective.trim() || 'cpu_saturation_mitigation',
+        }
+      : input.action === 'get_pod_logs' || input.action === 'read_logs'
+        ? { tail_lines: 100 }
+        : {}
+
+  return {
+    agent: {
+      agent_id: 'agent-k8s-remediator-01',
+      agent_name: 'Kubernetes Remediation Agent',
+    },
+    requested_by: 'sre-oncall@agentshield.local',
+    action: {
+      action: input.action,
+      target,
+      namespace: input.namespace.trim(),
+      parameters,
+    },
+    constraints: {
+      requires_approval: true,
+      max_executions: 1,
+      expires_in_seconds: input.durationSeconds,
+    },
+  }
+}
+
 export function ContractPage() {
   const {
     data: contract,
@@ -86,13 +144,22 @@ export function ContractPage() {
   const confirmMutation = useConfirmContractMutation()
   const revokeMutation = useRevokeContractMutation()
 
-  const [objective, setObjective] = useState('cpu_saturation_mitigation')
-  const [namespace, setNamespace] = useState('demo')
-  const [deployment, setDeployment] = useState('demo-app')
+  const [proposalPrefill] = useState(() => consumeProposalContractPrefill())
+  const [objective, setObjective] = useState(
+    proposalPrefill?.objective ?? 'cpu_saturation_mitigation'
+  )
+  const [namespace, setNamespace] = useState<string>(
+    proposalPrefill?.namespace ?? 'demo'
+  )
+  const [deployment, setDeployment] = useState<string>(
+    proposalPrefill?.deployment ?? 'demo-app'
+  )
   const [selectedTools, setSelectedTools] = useState<string[]>([
-    'scale_deployment',
+    proposalPrefill?.action ?? 'scale_deployment',
   ])
-  const [maxReplicas, setMaxReplicas] = useState('3')
+  const [maxReplicas, setMaxReplicas] = useState(
+    String(proposalPrefill?.replicas ?? 3)
+  )
   const [durationSeconds, setDurationSeconds] = useState('1800')
   const [confirmOpen, setConfirmOpen] = useState(false)
 
@@ -222,7 +289,7 @@ export function ContractPage() {
     <>
       <AgentShieldHeader title='Execution Contract' />
       <Main>
-        <div className='mb-6 flex flex-wrap items-center justify-between gap-4'>
+        <div className='page-heading mb-6 flex flex-wrap items-center justify-between gap-4'>
           <div>
             <h1 className='text-2xl font-bold tracking-tight'>
               Execution Contract
@@ -347,6 +414,13 @@ export function ContractPage() {
               </CardHeader>
 
               <CardContent className='space-y-4'>
+                {proposalPrefill && (
+                  <div role='status' className='space-y-1 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs dark:border-amber-500/30 dark:bg-amber-500/5'>
+                    <p className='font-semibold'>Prefilled from advisory council — review before submitting</p>
+                    <p className='break-words'>{proposalPrefill.reason}</p>
+                    <p>Requires operator approval. No contract has been created or executed.</p>
+                  </div>
+                )}
                 <div className='space-y-1.5'>
                   <Label htmlFor='contract-objective'>Objective</Label>
                   <Input
@@ -513,7 +587,7 @@ export function ContractPage() {
                     !namespace.trim() ||
                     !deployment.trim()
                   }
-                  className='w-full gap-2 bg-emerald-600 font-semibold text-white shadow-sm hover:bg-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400'
+                  className='w-full gap-2 font-semibold shadow-sm'
                 >
                   <ShieldCheck className='size-4' aria-hidden='true' />
                   {createMutation.isPending
@@ -552,13 +626,14 @@ export function ContractPage() {
                   {contract && (
                     <Badge
                       variant='outline'
-                      className={
+                      data-status={isRevoked ? 'REVOKED' : isExpired ? 'EXPIRED' : isConfirmed ? 'ACTIVE' : contract.status}
+                      className={`status-pill ${
                         isRevoked || isExpired
                           ? 'gap-1.5 border-rose-200 bg-rose-50 font-mono text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-400'
                           : isConfirmed
                             ? 'gap-1.5 border-emerald-200 bg-emerald-50 font-mono text-xs text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-400'
                             : 'gap-1.5 border-amber-300 bg-amber-50 font-mono text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400'
-                      }
+                      }`}
                     >
                       <CheckCircle2 className='size-3.5' aria-hidden='true' />
                       {isRevoked
@@ -600,6 +675,8 @@ export function ContractPage() {
                   </div>
                 ) : contract ? (
                   <>
+                    <DecisionStamp decision={contract.policyDecision} />
+                    <GuardRailStrip contract={contract} />
                     <div className='rounded-md border border-slate-200 bg-slate-100/90 p-3.5 text-slate-900 dark:border-[#1E293B] dark:bg-[#070B14] dark:text-slate-100'>
                       <p className='mb-1 text-xs font-semibold'>
                         Human-Readable Policy Summary
@@ -717,7 +794,7 @@ export function ContractPage() {
                   className={
                     isConfirmed
                       ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-400 dark:hover:bg-emerald-500/15'
-                      : 'bg-emerald-600 font-semibold text-white shadow-sm hover:bg-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400'
+                      : 'font-semibold shadow-sm'
                   }
                 >
                   {confirmMutation.isPending

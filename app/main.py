@@ -9,6 +9,8 @@ import os
 from typing import Literal
 
 from fastapi import APIRouter, FastAPI, Request, Response, status
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import Field
@@ -17,12 +19,14 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from app.api.deps import AuthorizationDeniedError
 from app.api.v1.admin import router as admin_v1_router
 from app.api.v1.approvals import router as approvals_v1_router
+from app.api.v1.agent import router as agent_v1_router
 from app.api.v1.authority import mount_authority_router
 from app.api.v1.audit import router as audit_v1_router
 from app.api.v1.auth import router as auth_v1_router
 from app.api.v1.cluster import router as cluster_v1_router
 from app.api.v1.contracts import router as contracts_v1_router
 from app.api.v1.executions import router as executions_v1_router
+from app.api.v1.proposers import router as proposers_v1_router
 from app.db.database import ContractDatabase
 from app.execution.base import SandboxUnavailableError
 from app.execution.factory import create_execution_adapter
@@ -33,6 +37,7 @@ from app.services.audit_service import AuditEventNotFoundError
 from app.services.auth_service import AuthService
 from app.services.contract_service import ContractNotFoundError
 from app.services.execution_service import ExecutionNotFoundError, ExecutionService
+from app.services.proposers.config import load_proposer_settings
 from app.utils.security import validate_security_configuration
 
 
@@ -87,6 +92,7 @@ def _health_payload() -> HealthResponse:
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     """Validate security config, initialize SQLite, and bootstrap admin on startup."""
     validate_security_configuration()
+    application.state.proposer_settings = load_proposer_settings()
     database = ContractDatabase()
     database.init_db()
     AuthService(database=database).provision_initial_admin_from_env()
@@ -108,6 +114,19 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def handle_safe_proposer_validation_error(
+    request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    """Avoid echoing user-supplied fields on proposer/proposal validation failures."""
+    if request.url.path.startswith("/api/v1/proposers") or request.url.path == "/api/v1/agent/proposals":
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            content={"detail": {"code": "VALIDATION_ERROR", "message": "Invalid request."}},
+        )
+    return await request_validation_exception_handler(request, exc)
 
 DEFAULT_MAX_REQUEST_BYTES = 1_048_576  # 1 MiB
 _DOCS_PATHS = frozenset({"/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"})
@@ -331,5 +350,7 @@ v1_router.include_router(approvals_v1_router)
 v1_router.include_router(executions_v1_router)
 v1_router.include_router(audit_v1_router)
 v1_router.include_router(cluster_v1_router)
+v1_router.include_router(proposers_v1_router)
+v1_router.include_router(agent_v1_router)
 app.include_router(v1_router)
 mount_authority_router(app, os.environ.get("GATEWAY_SHARED_SECRET"))

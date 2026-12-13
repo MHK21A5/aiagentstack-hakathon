@@ -49,7 +49,7 @@ export function BenchmarksPage() {
     <>
       <AgentShieldHeader title='Benchmarks (50-case)' />
       <Main>
-        <div className='mb-6 flex flex-wrap items-center justify-between gap-4'>
+        <div className='page-heading mb-6 flex flex-wrap items-center justify-between gap-4'>
           <div>
             <h1 className='text-2xl font-bold tracking-tight'>
               50-Case Security &amp; Oversight Benchmark

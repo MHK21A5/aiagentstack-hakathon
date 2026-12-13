@@ -22,3 +22,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+__pycache__/
+*.pyc
+data/
+.venv/
+.env
+infra/gateway.kubeconfig

@@ -53,7 +53,7 @@ export function AppSidebar() {
           ...item,
           badge: '3',
           badgeClassName:
-            'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-400',
+            'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300',
         }
       }
       if (item.url === '/contract' && activeCount > 0) {
