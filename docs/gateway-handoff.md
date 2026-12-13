@@ -105,7 +105,10 @@ keep the kubeconfig out of Git. The live test is skipped unless
 `GATEWAY_KUBECONFIG` is set; it injects a test authority provider and does not
 verify the missing production backend claim service.
 
-## Next narrow step
+## Historical snapshot: Next narrow step (pre-D1)
+
+The note below is retained from the pre-D1 handoff. The D1 backend authority,
+proposer registry, and council now exist; see the current D1/D2 sections below.
 
 Run the optional live test against Minikube with the service-account kubeconfig,
 then integrate backend authorization and audit before treating any MCP read as
@@ -141,3 +144,39 @@ consume contract `max_executions`, but they do grow the audit/claim tables.
 The Control screen's optional execution Objective is audit-only context. The
 backend records it with the execution audit event; it is never sent as a
 gateway tool argument and cannot change the contract-authorized action.
+
+## Advisory proposer registry and council (D1/D2)
+
+The authenticated backend exposes `/api/v1/proposers/providers` and
+`/api/v1/proposers` for the registry, plus `POST /api/v1/agent/proposals` for
+the council. Registry changes require ADMIN; viewing provider metadata is
+limited to ADMIN, APPROVER, and AUDITOR; enabled proposer records can be read
+by AGENT as well. The registry permits at most six enabled proposers. Provider
+URLs, key values, and key-variable names are server configuration only; the
+provider catalog returns the configured kind/model and a `key_configured`
+boolean, never connection credentials.
+
+Proposers are untrusted and advisory. They receive only the bounded objective
+and allowlisted deployment counts, reduced image reference, pod phases, and
+restart counts. They have no tools, shell, kubeconfig, gateway URL, or shared
+secret. Every provider output is strictly validated before it can appear in a
+vote. Council members run independently, at most four concurrently, with a
+20-second default per-provider timeout and a 30-second total deadline. A user
+may request one council run every five seconds. Invalid votes use fixed reason
+codes; split votes, restart proposals, and low-confidence votes set a review
+hint.
+
+The council never creates, approves, or executes a contract and never calls a
+gateway write adapter. Evidence collection reuses the existing authorized
+monitor read path; no evidence means no model calls. A human reviews any vote
+and creates the contract through the normal form before approval or Start.
+The protected target is fixed by design to namespace `demo`, deployment
+`demo-app`.
+
+For local Ollama, the optional Compose `agent` profile persists models in a
+named volume and connects only to the internal network; it publishes no port
+and receives no gateway credential or kubeconfig. Configure
+`AGENT_PROVIDERS_JSON` for the Compose service hostname or run a host instance
+and use `host.docker.internal` from the backend container. Verify the model ID
+and endpoint before enabling a provider. The server reads provider keys only
+from the named environment variables at request time.

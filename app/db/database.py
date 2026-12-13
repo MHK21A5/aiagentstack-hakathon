@@ -79,6 +79,24 @@ CREATE TABLE IF NOT EXISTS users (
 );
 """
 
+_CREATE_PROPOSER_AGENTS_TABLE_SQL = """
+CREATE TABLE IF NOT EXISTS proposer_agents (
+    agent_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    provider_id TEXT NOT NULL,
+    enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+"""
+
+_CREATE_AGENT_PROPOSAL_RATE_LIMITS_TABLE_SQL = """
+CREATE TABLE IF NOT EXISTS agent_proposal_rate_limits (
+    user_key TEXT PRIMARY KEY,
+    last_requested_at REAL NOT NULL
+);
+"""
+
 _CREATE_AUDIT_LOGS_TABLE_SQL = """
 CREATE TABLE IF NOT EXISTS audit_logs (
     event_id TEXT PRIMARY KEY,
@@ -223,10 +241,109 @@ class ContractDatabase:
             conn.execute(_CREATE_AUTHORITY_CLAIMS_TABLE_SQL)
             conn.execute(_CREATE_EXECUTIONS_TABLE_SQL)
             conn.execute(_CREATE_AUDIT_LOGS_TABLE_SQL)
+            conn.execute(_CREATE_PROPOSER_AGENTS_TABLE_SQL)
+            conn.execute(_CREATE_AGENT_PROPOSAL_RATE_LIMITS_TABLE_SQL)
             for index_sql in _CREATE_INDEXES_SQL:
                 conn.execute(index_sql)
             for trigger_sql in _CREATE_AUDIT_TRIGGERS_SQL:
                 conn.execute(trigger_sql)
+
+    def count_enabled_proposers_in_tx(self, conn: sqlite3.Connection) -> int:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM proposer_agents WHERE enabled = 1"
+        ).fetchone()
+        return int(row[0])
+
+    def insert_proposer_in_tx(
+        self,
+        conn: sqlite3.Connection,
+        *,
+        agent_id: UUID,
+        name: str,
+        provider_id: str,
+        created_by: str,
+        created_at: datetime,
+    ) -> dict[str, Any]:
+        created_at_utc = created_at.astimezone(timezone.utc).isoformat()
+        conn.execute(
+            """
+            INSERT INTO proposer_agents (
+                agent_id, name, provider_id, enabled, created_by, created_at
+            ) VALUES (?, ?, ?, 1, ?, ?)
+            """,
+            (str(agent_id), name, provider_id, created_by, created_at_utc),
+        )
+        return {
+            "agent_id": str(agent_id),
+            "name": name,
+            "provider_id": provider_id,
+            "enabled": True,
+            "created_by": created_by,
+            "created_at": created_at_utc,
+        }
+
+    def get_proposer(self, agent_id: UUID | str) -> dict[str, Any] | None:
+        with self._connection() as conn:
+            row = conn.execute(
+                """
+                SELECT agent_id, name, provider_id, enabled, created_by, created_at
+                FROM proposer_agents WHERE agent_id = ?
+                """,
+                (str(agent_id),),
+            ).fetchone()
+        return self._row_to_proposer(row) if row is not None else None
+
+    def list_proposers(self, *, enabled_only: bool = False) -> list[dict[str, Any]]:
+        where = "WHERE enabled = 1" if enabled_only else ""
+        with self._connection() as conn:
+            rows = conn.execute(
+                f"""
+                SELECT agent_id, name, provider_id, enabled, created_by, created_at
+                FROM proposer_agents {where}
+                ORDER BY created_at, agent_id
+                """
+            ).fetchall()
+        return [self._row_to_proposer(row) for row in rows]
+
+    def update_proposer_enabled_in_tx(
+        self, conn: sqlite3.Connection, *, agent_id: UUID, enabled: bool
+    ) -> None:
+        conn.execute(
+            "UPDATE proposer_agents SET enabled = ? WHERE agent_id = ?",
+            (1 if enabled else 0, str(agent_id)),
+        )
+
+    def consume_agent_proposal_rate_limit(
+        self, *, user_key: str, now: float, interval_seconds: float = 5.0
+    ) -> bool:
+        """Atomically permit one request per user and interval across app workers."""
+        with self.atomic_transaction() as conn:
+            row = conn.execute(
+                "SELECT last_requested_at FROM agent_proposal_rate_limits WHERE user_key = ?",
+                (user_key,),
+            ).fetchone()
+            if row is not None and now - float(row["last_requested_at"]) < interval_seconds:
+                return False
+            conn.execute(
+                """
+                INSERT INTO agent_proposal_rate_limits (user_key, last_requested_at)
+                VALUES (?, ?)
+                ON CONFLICT(user_key) DO UPDATE SET last_requested_at=excluded.last_requested_at
+                """,
+                (user_key, now),
+            )
+            return True
+
+    @staticmethod
+    def _row_to_proposer(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "agent_id": str(row["agent_id"]),
+            "name": str(row["name"]),
+            "provider_id": str(row["provider_id"]),
+            "enabled": bool(row["enabled"]),
+            "created_by": str(row["created_by"]),
+            "created_at": str(row["created_at"]),
+        }
 
     def save_contract(
         self,

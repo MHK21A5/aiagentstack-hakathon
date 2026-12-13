@@ -12,11 +12,15 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
+  getAuthenticatedUser,
   isEndpointUnavailableError,
+  TRANSPORT_MODE,
+  useAgentProposalMutation,
   useAuditQuery,
   useContractQuery,
   useRevokeContractMutation,
 } from '@/lib/api'
+import { saveProposalForControl } from '@/features/control/proposal-session'
 import { AgentShieldHeader } from '@/components/agentshield-header'
 import { Main } from '@/components/layout/main'
 import {
@@ -122,6 +126,7 @@ export function AlertsPage() {
   const { data: contract } = useContractQuery()
   const { data: auditEntries, isFetching, refetch } = useAuditQuery()
   const revokeMutation = useRevokeContractMutation()
+  const proposalMutation = useAgentProposalMutation()
 
   const [activeTab, setActiveTab] = useState<FilterTab>('ALL')
   const [searchQuery, setSearchQuery] = useState('')
@@ -129,6 +134,9 @@ export function AlertsPage() {
     Record<string, boolean>
   >({})
   const [revokeOpen, setRevokeOpen] = useState(false)
+  const canRequestProposal =
+    TRANSPORT_MODE === 'fixture' ||
+    ['ADMIN', 'AGENT'].includes(getAuthenticatedUser()?.role ?? '')
 
   const canStop =
     Boolean(contract) &&
@@ -169,17 +177,20 @@ export function AlertsPage() {
   }, [activeTab, searchQuery])
 
   const handleInvestigate = (alert: AlertItem) => {
-    if (alert.objectivePrompt) {
-      try {
-        window.sessionStorage.setItem(
-          'agentshield.triage_objective',
-          alert.objectivePrompt
-        )
-      } catch {
-        // Ignore storage errors
-      }
-    }
-    void navigate({ to: '/control' })
+    const objective = (
+      alert.objectivePrompt ??
+      `Review alert ${alert.title} for ${alert.target} and return an advisory proposal.`
+    ).slice(0, 500)
+    proposalMutation.mutate(objective, {
+      onSuccess: (proposal) => {
+        saveProposalForControl(objective, proposal)
+        toast.info('Advisory result ready. Nothing was executed.')
+        void navigate({ to: '/control' })
+      },
+      onError: (error) => {
+        toast.error(error instanceof Error ? error.message : 'Proposal request failed.')
+      },
+    })
   }
 
   const handleAcknowledge = (alert: AlertItem) => {
@@ -210,7 +221,7 @@ export function AlertsPage() {
       <AgentShieldHeader title='Alerts' />
       <Main>
         {/* Page Header */}
-        <div className='mb-6 flex flex-wrap items-center justify-between gap-4'>
+        <div className='page-heading mb-6 flex flex-wrap items-center justify-between gap-4'>
           <div>
             <h1 className='text-2xl font-bold tracking-tight'>Alert Manager</h1>
             <p className='text-sm text-muted-foreground'>
@@ -375,6 +386,7 @@ export function AlertsPage() {
                 >
                   LIVE + FIXTURE FEED
                 </Badge>
+                <span className='sample-data-label'>Sample data</span>
               </div>
             </CardHeader>
 
@@ -489,14 +501,15 @@ export function AlertsPage() {
                             <>
                               <Button
                                 size='sm'
+                                disabled={!canRequestProposal || proposalMutation.isPending}
                                 onClick={() => handleInvestigate(alert)}
-                                className='h-8 gap-1.5 bg-emerald-600 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400'
+                                className='h-8 gap-1.5 text-xs font-semibold shadow-sm'
                               >
                                 <Play
                                   className='size-3'
                                   aria-hidden='true'
                                 />
-                                Investigate with Agent
+                                {proposalMutation.isPending ? 'Investigating…' : 'Investigate with Agent'}
                               </Button>
                               <Button
                                 variant='outline'

@@ -30,7 +30,7 @@ export function AgentShieldHeader({ title }: AgentShieldHeaderProps) {
   return (
     <Header
       fixed
-      className='h-14 flex-nowrap items-center justify-between gap-3 border-b border-border/80 bg-background/90'
+      className='app-topbar glass-subtle h-14 flex-nowrap items-center justify-between gap-3 border-b border-border/80 bg-background/90'
     >
       <div className='flex shrink-0 items-center gap-2 whitespace-nowrap text-sm'>
         <span className='hidden text-muted-foreground sm:inline'>
@@ -65,7 +65,7 @@ export function AgentShieldHeader({ title }: AgentShieldHeaderProps) {
           <span>LangGraph Agent • MCP Client</span>
         </Badge>
 
-        <Search className='w-36 shrink-0 xl:w-56' />
+        <Search className='w-20 shrink-0 sm:w-28 md:w-20 lg:w-28 xl:w-56' />
         <ThemeSwitch />
         <ConfigDrawer />
 

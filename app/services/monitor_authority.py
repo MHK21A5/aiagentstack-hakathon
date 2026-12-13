@@ -7,6 +7,7 @@ from threading import Lock
 from uuid import UUID
 
 from app.db.database import ContractDatabase
+from app.core.target import TARGET_NAMESPACE, TARGET_REF
 from app.schemas.v1.actions import ActionRequest
 from app.schemas.v1.audit import AuditEventType
 from app.schemas.v1.common import AgentIdentity, PolicyDecision
@@ -15,8 +16,8 @@ from app.services.contract_service import ContractService
 
 MONITOR_PRINCIPAL = "system:monitor"
 MONITOR_ACTION = "get_deployments"
-MONITOR_TARGET = "deployment/demo-app"
-MONITOR_NAMESPACE = "demo"
+MONITOR_TARGET = TARGET_REF
+MONITOR_NAMESPACE = TARGET_NAMESPACE
 MONITOR_TTL_SECONDS = 1800
 MONITOR_RENEW_BEFORE = timedelta(minutes=5)
 

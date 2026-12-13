@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from app.schemas.v1.actions import ActionRequest
 from app.schemas.v1.common import PolicyDecision
 from app.schemas.v1.contracts import ContractConstraints, ContractStatus
+from app.core.target import TARGET_NAMESPACE, TARGET_REF
 
 # Initial deterministic allowlist of Kubernetes MCP action identifiers.
 # Any action outside this set receives PolicyDecision.BLOCK.
@@ -85,7 +86,9 @@ class PolicyEvaluator:
         2. Allowlisted action with requires_approval=True -> REVIEW (status: PENDING_APPROVAL).
         3. Allowlisted action with requires_approval=False -> ALLOW (status: ACTIVE).
         """
-        is_demo_target = action.namespace == "demo" and action.target == "deployment/demo-app"
+        is_demo_target = (
+            action.namespace == TARGET_NAMESPACE and action.target == TARGET_REF
+        )
         if not is_demo_target:
             decision = PolicyDecision.BLOCK
             return PolicyEvaluationResult(

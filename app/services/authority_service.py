@@ -11,6 +11,7 @@ from uuid import UUID
 
 from pydantic import Field
 
+from app.core.target import TARGET_DEPLOYMENT, TARGET_NAMESPACE
 from app.db.database import ContractDatabase
 from app.schemas.v1.approvals import ApprovalDecision, ApprovalStatus
 from app.schemas.v1.audit import AuditEventType
@@ -83,7 +84,7 @@ class AuthorityService:
         now = datetime.now(timezone.utc)
         self._check_lifecycle(contract, now)
         deployment = _deployment_target(contract.action.target)
-        if contract.action.namespace != "demo" or deployment != "demo-app":
+        if contract.action.namespace != TARGET_NAMESPACE or deployment != TARGET_DEPLOYMENT:
             raise AuthorityOutcome(409, "SCOPE_MISMATCH")
 
         approval = self.database.get_approval_for_contract(contract_id, contract.version)
@@ -216,8 +217,8 @@ class AuthorityService:
         deployment = _deployment_target(contract.action.target)
         expected_tool = ACTION_TO_TOOL.get(contract.action.action)
         if (
-            contract.action.namespace != "demo"
-            or deployment != "demo-app"
+            contract.action.namespace != TARGET_NAMESPACE
+            or deployment != TARGET_DEPLOYMENT
             or request.tool != expected_tool
         ):
             return "SCOPE_MISMATCH"

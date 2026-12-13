@@ -1,12 +1,14 @@
 import { useNavigate, useRouter } from '@tanstack/react-router'
+import { AgentShieldLogo } from '@/components/brand-logo'
 import { Button } from '@/components/ui/button'
 
 export function UnauthorisedError() {
   const navigate = useNavigate()
   const { history } = useRouter()
   return (
-    <div className='h-svh'>
+    <div className='error-page app-background h-svh'>
       <div className='m-auto flex h-full w-full flex-col items-center justify-center gap-2'>
+        <AgentShieldLogo variant='mark' decorative className='brand-logo--error mb-3' />
         <h1 className='text-[7rem] leading-tight font-bold'>401</h1>
         <span className='font-medium'>Unauthorized Access</span>
         <p className='text-center text-muted-foreground'>

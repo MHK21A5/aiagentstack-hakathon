@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from '@tanstack/react-router'
 import {
   Activity,
   AlertOctagon,
@@ -29,12 +30,15 @@ import {
   useApprovalsQuery,
   useApproveActionMutation,
   useAuditQuery,
+  useAgentProposalMutation,
   useClusterDeploymentQuery,
   useContractQuery,
   useExecutionsQuery,
   useRejectActionMutation,
   useRevokeContractMutation,
   useStartRunMutation,
+  type AgentProposalResponse,
+  type ProposalDecision,
   type ApprovalAction,
   type ContractStatus,
   type ExecutionResponse,
@@ -43,6 +47,13 @@ import {
 import { AgentShieldHeader } from '@/components/agentshield-header'
 import { Main } from '@/components/layout/main'
 import { StatusBadge } from '@/components/status-badge'
+import {
+  ChainOfCustodyTimeline,
+  DecisionStamp,
+  GuardRailStrip,
+  ReplicaPips,
+  RolloutProgress,
+} from '@/components/guard-rail'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import {
   AlertDialog,
@@ -67,6 +78,10 @@ import {
 } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { AgentsRegistryPanel } from '@/features/agents/registry-panel'
+import { CouncilPanel } from './council-panel'
+import { buildProposalContractPrefill, saveProposalContractPrefill } from '@/features/contract/prefill'
+import { consumeProposalForControl } from './proposal-session'
 
 function formatCountdown(expiresAt: string, nowMs: number): string {
   const diffMs = new Date(expiresAt).getTime() - nowMs
@@ -138,14 +153,11 @@ function ContractStatusBadge({ status }: { status: ContractStatus }) {
   const cfg = map[status] ?? map.UNKNOWN
   const Icon = cfg.icon
   return (
-    <Badge
-      variant='outline'
-      className={`gap-1.5 font-mono text-xs font-medium ${cfg.className}`}
-      aria-label={`Contract status: ${cfg.label}`}
-    >
-      <Icon className='size-3.5' aria-hidden='true' />
-      <span>{cfg.label}</span>
-    </Badge>
+    <StatusBadge
+      status={status}
+      icon={Icon}
+      ariaLabel={`Contract status: ${cfg.label}`}
+    />
   )
 }
 
@@ -224,14 +236,11 @@ export function RunStateBadge({ state }: { state: RunState }) {
   const cfg = map[state] ?? map.UNKNOWN
   const Icon = cfg.icon
   return (
-    <Badge
-      variant='outline'
-      className={`gap-1.5 font-mono text-xs font-medium ${cfg.className}`}
-      aria-label={`Run state: ${cfg.label}`}
-    >
-      <Icon className='size-3.5' aria-hidden='true' />
-      <span>{cfg.label}</span>
-    </Badge>
+    <StatusBadge
+      status={state}
+      icon={Icon}
+      ariaLabel={`Run state: ${cfg.label}`}
+    />
   )
 }
 
@@ -379,6 +388,7 @@ function pipelinePill(
 }
 
 export function ControlPage() {
+  const navigate = useNavigate()
   const {
     data: contract,
     isLoading,
@@ -396,26 +406,35 @@ export function ControlPage() {
   const startRunMutation = useStartRunMutation()
   const approveMutation = useApproveActionMutation()
   const rejectMutation = useRejectActionMutation()
-
+  const proposalMutation = useAgentProposalMutation()
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [rejectTarget, setRejectTarget] = useState<ApprovalAction | null>(null)
+  const [incomingProposal] = useState(() => consumeProposalForControl())
   const [objectiveInput, setObjectiveInput] = useState(() => {
+    let queuedObjective = ''
     try {
       const queued = window.sessionStorage.getItem(
         'agentshield.triage_objective'
       )
       if (queued) {
         window.sessionStorage.removeItem('agentshield.triage_objective')
-        return queued
+        queuedObjective = queued
       }
     } catch {
       // Ignore storage errors
     }
-    return ''
+    return incomingProposal?.objective ?? queuedObjective
   })
   const [activeObjective, setActiveObjective] = useState<string | null>(null)
-  const [thoughtLogs, setThoughtLogs] = useState<string[]>([])
+  const [proposalResult, setProposalResult] = useState<AgentProposalResponse | null>(
+    incomingProposal?.proposal ?? null
+  )
+  const [activeAgentSection, setActiveAgentSection] = useState<'council' | 'agents' | 'sample-trace'>('council')
+  const [thoughtLogs] = useState<string[]>([
+    '[Sample trace] The earlier local trace showed a hypothetical read and policy review.',
+    '[Sample trace] Human review and a separate Start action were still required.',
+  ])
   const inFlightRef = useRef<Set<string>>(new Set())
   const [pendingIds, setPendingIds] = useState<Record<string, boolean>>({})
 
@@ -528,30 +547,31 @@ export function ControlPage() {
     e.preventDefault()
     const trimmed = objectiveInput.trim()
     if (!trimmed) return
-    const ts = new Date().toLocaleTimeString()
     setActiveObjective(trimmed)
-    setThoughtLogs((prev) => [...prev, `[${ts}] Objective: "${trimmed}"`])
-    if (contract && isActiveContract && !startRunMutation.isPending) {
-      startRunMutation.mutate(
-        { contractId: contract.id, objective: trimmed },
-        {
-          onSuccess: (updated) => {
-            const doneTs = new Date().toLocaleTimeString()
-            setThoughtLogs((prev) => [
-              ...prev,
-              `[${doneTs}] Run state transitioned to ${updated.runState}`,
-            ])
-            toast.info(`Contract execution finished: ${updated.runState}.`)
-          },
-          onError: (err) => {
-            if (isEndpointUnavailableError(err)) return
-            toast.error(
-              err instanceof Error ? err.message : 'Failed to start run'
-            )
-          },
-        }
-      )
-    }
+    proposalMutation.mutate(trimmed, {
+      onSuccess: (result) => {
+        setProposalResult(result)
+        toast.info('Advisory proposal ready. Nothing was executed.')
+      },
+      onError: (err) => {
+        if (isEndpointUnavailableError(err)) return
+        toast.error(err instanceof Error ? err.message : 'Failed to request proposals')
+      },
+    })
+  }
+
+  const handleProposalPrefill = (
+    proposal: ProposalDecision,
+    reason: string
+  ) => {
+    const prefill = buildProposalContractPrefill(
+      activeObjective ?? objectiveInput,
+      proposal,
+      reason
+    )
+    if (!prefill) return
+    saveProposalContractPrefill(prefill)
+    void navigate({ to: '/contract' })
   }
 
   const handleApproveInline = (action: ApprovalAction) => {
@@ -648,12 +668,28 @@ export function ControlPage() {
     100,
     Math.round((readyReplicas / desiredReplicas) * 100)
   )
+  const contractAuditEntries = contract
+    ? (auditQuery.data ?? []).filter((entry) => entry.contractId === contract.id)
+    : []
+  const approvalAuditEntry = contractAuditEntries.find(
+    (entry) => entry.approvalStatus
+  )
+  const approvalStatusForRail =
+    approvals?.find((approval) => approval.id === contract?.id)?.state ??
+    approvalAuditEntry?.approvalStatus ??
+    null
+  const claimAuditEntry = contractAuditEntries.find(
+    (entry) =>
+      entry.eventType === 'AUTHORITY_CLAIMED' ||
+      entry.eventType === 'AUTHORITY_CLAIM_REJECTED'
+  )
+  const policyAuditEntry = contractAuditEntries.find((entry) => entry.decision)
 
   return (
     <>
       <AgentShieldHeader title='Control Center' />
       <Main>
-        <div className='mb-6 flex flex-wrap items-center justify-between gap-4'>
+        <div className='page-heading mb-6 flex flex-wrap items-center justify-between gap-4'>
           <div>
             <h1 className='text-2xl font-bold tracking-tight'>
               AgentShield Control Center
@@ -728,6 +764,44 @@ export function ControlPage() {
             )}
           </div>
         </div>
+
+        <section className='trust-strip' aria-label='Trust status'>
+          <div className='trust-strip__item'>
+            <span className='trust-strip__label'>Contract status</span>
+            {contract ? <ContractStatusBadge status={contract.status} /> : <span className='trust-strip__value'>not observed</span>}
+          </div>
+          <div className='trust-strip__item'>
+            <span className='trust-strip__label'>Expiry countdown</span>
+            <span className='trust-strip__value'>{contract ? formatCountdown(contract.expiresAt, nowMs) : 'not observed'}</span>
+          </div>
+          <div className='trust-strip__item'>
+            <span className='trust-strip__label'>Run state</span>
+            {contract ? <RunStateBadge state={effectiveRunState} /> : <span className='trust-strip__value'>not observed</span>}
+          </div>
+          <div className='trust-strip__item'>
+            <span className='trust-strip__label'>Cluster read</span>
+            <span className='trust-strip__value'>
+              {clusterQuery.data?.decision === 'BLOCK'
+                ? `denied: ${clusterQuery.data.reason_code}`
+                : clusterQuery.data?.decision === 'ALLOW'
+                  ? 'ALLOW'
+                  : 'not observed'}
+            </span>
+          </div>
+        </section>
+
+        <div className='mb-4 flex flex-wrap items-center justify-between gap-3'>
+          <DecisionStamp decision={contract?.policyDecision} reasonCode={policyAuditEntry?.errorCode} />
+        </div>
+        <GuardRailStrip
+          contract={contract ?? null}
+          approvalStatus={approvalStatusForRail}
+          claimEvent={claimAuditEntry}
+          execution={latestAttempt}
+          councilStatus={proposalResult?.status ?? null}
+          policyReasonCode={policyAuditEntry?.errorCode}
+        />
+        <ChainOfCustodyTimeline entries={auditQuery.data ?? []} contractId={contract?.id} />
 
         {isError && (
           <Alert variant='destructive' className='mb-6'>
@@ -880,7 +954,7 @@ export function ControlPage() {
                     </svg>
                   )}
                   <div className='min-w-0'>
-                    <p className='font-mono text-2xl font-bold tabular-nums'>
+                    <div className='font-mono text-2xl font-bold tabular-nums'>
                       {isLoading ? (
                         <Skeleton className='h-8 w-24' />
                       ) : isRevoked ? (
@@ -892,7 +966,7 @@ export function ControlPage() {
                       ) : (
                         '--:--'
                       )}
-                    </p>
+                    </div>
                     {!isRevoked && !isExpired && contract && (
                       <p className='mt-0.5 text-xs text-muted-foreground'>
                         Expires at{' '}
@@ -959,7 +1033,7 @@ export function ControlPage() {
                         aria-hidden='true'
                       />
                       <span>
-                        LangGraph Agent — Live Execution &amp; Policy Trace
+                        Advisory council
                       </span>
                     </CardTitle>
                     <div className='flex items-center gap-1.5'>
@@ -968,14 +1042,14 @@ export function ControlPage() {
                           variant='outline'
                           className='border-amber-300 bg-amber-50 font-mono text-[10px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400'
                         >
-                          FIXTURE TRACE
+                          FIXTURE DATA
                         </Badge>
                       )}
                       <Badge
                         variant='outline'
                         className='border-sky-200 bg-sky-50 font-mono text-[10px] text-sky-700 dark:border-cyan-500/30 dark:bg-cyan-500/15 dark:text-cyan-400'
                       >
-                        LANGGRAPH • MCP CLIENT
+                        BACKEND ADVISORY API
                       </Badge>
                     </div>
                   </div>
@@ -1003,12 +1077,12 @@ export function ControlPage() {
                         type='submit'
                         size='sm'
                         disabled={
-                          !objectiveInput.trim() || startRunMutation.isPending
+                          !objectiveInput.trim() || proposalMutation.isPending
                         }
-                        className='h-9 shrink-0 gap-1.5 bg-emerald-600 px-3 font-semibold text-white shadow-sm hover:bg-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:shadow-[0_0_16px_-4px_rgba(16,185,129,0.6)] dark:hover:bg-emerald-400'
+                        className='h-9 shrink-0 gap-1.5 px-3 font-semibold shadow-sm'
                       >
                         <Play className='size-3.5' aria-hidden='true' />
-                        <span>Run</span>
+                        <span>{proposalMutation.isPending ? 'Asking…' : 'Ask council'}</span>
                       </Button>
                     </div>
 
@@ -1052,6 +1126,48 @@ export function ControlPage() {
                     </div>
                   </form>
 
+                  <div role='tablist' aria-label='Control agent sections' className='flex flex-wrap gap-1 rounded-md bg-muted p-1'>
+                    {([
+                      ['council', 'Council'],
+                      ['agents', 'Agents'],
+                      ['sample-trace', 'Sample trace'],
+                    ] as const).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type='button'
+                        role='tab'
+                        aria-selected={activeAgentSection === value}
+                        className={`rounded px-3 py-1.5 text-xs font-medium ${activeAgentSection === value ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                        onClick={() => setActiveAgentSection(value)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {activeAgentSection === 'council' && (
+                    <div role='tabpanel' aria-label='Council'>
+                      <CouncilPanel
+                        result={proposalResult}
+                        pending={proposalMutation.isPending}
+                        error={proposalMutation.isError
+                          ? proposalMutation.error instanceof Error
+                            ? proposalMutation.error.message
+                            : 'Proposal request failed.'
+                          : null}
+                        onPrefill={handleProposalPrefill}
+                      />
+                    </div>
+                  )}
+                  {activeAgentSection === 'agents' && (
+                    <div role='tabpanel' aria-label='Agents'>
+                      <AgentsRegistryPanel />
+                    </div>
+                  )}
+                  {activeAgentSection === 'sample-trace' && (
+                    <div role='tabpanel' aria-label='Sample trace' className='space-y-4'>
+                      <p className='rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200'>
+                        Sample trace only — these local entries are not live agent reasoning or provider output.
+                      </p>
                   {/* Horizontal Pipeline Stepper */}
                   <div className='grid grid-cols-2 gap-2 sm:grid-cols-5'>
                     <div className={pipelineTone('idle')}>
@@ -1183,6 +1299,8 @@ export function ControlPage() {
                       )}
                     </div>
                   </div>
+                    </div>
+                  )}
                 </CardContent>
               </Card>
 
@@ -1314,7 +1432,7 @@ export function ControlPage() {
                           isPendingApprovalExpired
                         }
                         onClick={() => handleApproveInline(pendingApproval)}
-                        className='gap-1.5 bg-emerald-600 font-semibold text-white shadow-sm hover:bg-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400'
+                        className='gap-1.5 font-semibold shadow-sm'
                       >
                         <Check className='size-4' aria-hidden='true' />
                         {pendingIds[pendingApproval.id]
@@ -1326,7 +1444,7 @@ export function ControlPage() {
                     <Button
                       onClick={handleStartRun}
                       disabled={!canStartRun}
-                      className='gap-1.5 bg-emerald-600 font-semibold text-white shadow-sm hover:bg-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400'
+                      className='gap-1.5 font-semibold shadow-sm'
                     >
                       <Play className='size-3.5' aria-hidden='true' />
                       {startRunMutation.isPending
@@ -1401,6 +1519,16 @@ export function ControlPage() {
                     </p>
                   ) : clusterQuery.data ? (
                     <div className='space-y-4 text-xs'>
+                      <ReplicaPips
+                        desired={clusterQuery.data.desired_replicas}
+                        ready={clusterQuery.data.ready_replicas}
+                        available={clusterQuery.data.available_replicas}
+                      />
+                      <RolloutProgress
+                        desired={clusterQuery.data.desired_replicas}
+                        ready={clusterQuery.data.ready_replicas}
+                        updated={clusterQuery.data.updated_replicas}
+                      />
                       <div className='space-y-1.5'>
                         <div className='flex items-center justify-between'>
                           <span className='text-muted-foreground'>
